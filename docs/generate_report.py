@@ -290,6 +290,39 @@ def build_report():
         bold_prefix="GitHub Public Repo Adresi: "
     )
 
+    add_heading(doc, "1.1. Projenin Özgün Değeri ve Farkımız", level=2)
+    add_body(
+        doc,
+        "Sıradan abonelik veya gazete-dergi otomasyon projelerinde stok ve kapasite denetimi genellikle yalnızca arayüz "
+        "katmanındaki koşullu ifadelere bırakılır; bu durum eşzamanlı işlemlerde kontenjan aşımına, adres değişiminde sayaç "
+        "bozulmasına ve silinen kayıtlarda tarihçe kaybına yol açar. Bu projeyi benzer sistemlerden ayıran özgün değer "
+        "aşağıdaki dört veritabanı güvencesidir:"
+    )
+    add_bullet(
+        doc,
+        "Satır Kilidiyle Yarış Korumalı Kapasite Yönetimi: ",
+        "sp_abonelik_onayla yordamı abonelikler ve bolgeler satırlarını FOR UPDATE OF ab, b ile kilitleyerek aynı "
+        "anda iki yöneticinin son kontenjanı aşmasını veritabanı düzeyinde engeller."
+    )
+    add_bullet(
+        doc,
+        "Çift Yönlü ve Deadlocksuz Bölge Sayacı Senkronizasyonu: ",
+        "trg_abonelik_durum_ve_log abonelik yaşam döngüsünü izlerken, trg_adres_bolge_koruma aktif aboneliği olan bir "
+        "adres başka bölgeye taşındığında her iki bölgeyi artan bolge_id sırasıyla kilitleyip kapasiteyi aktarır."
+    )
+    add_bullet(
+        doc,
+        "Kurcalanamaz ve Silmeye Dayanıklı Denetim İzi: ",
+        "abonelik_loglari tablosuna PUBLIC yazma yetkisi REVOKE ile kapatılmış, abonelik_id üzerinde sert FK tutulmayarak "
+        "abonelik silinse dahi DELETE loglarının korunması sağlanmıştır."
+    )
+    add_bullet(
+        doc,
+        "Şema Düzeyinde IDOR ve Mükerrer Talep Engeli: ",
+        "sp_abonelik_talep_olustur ve sp_abonelik_iptal adres/abonelik sahipliğini doğrular; kısmi UNIQUE indeksler ise "
+        "aynı adrese aynı paket için çift aktif veya bekleyen talep açılmasını önler."
+    )
+
     # --- 2. PROJE İÇERİĞİ ---
     add_heading(doc, "2. PROJE İÇERİĞİ", level=1)
 
@@ -567,8 +600,8 @@ END; $$;"""
     add_bullet(
         doc,
         "Adım 8 — İlk Verilerin Yüklenmesi: ",
-        "04_seed.sql betiği ile roller, test kullanıcıları, dört bölge, dört yayın paketi, örnek abonelik talepleri, "
-        "onaylar ve dağıtım kayıtları sisteme yüklendi."
+        "04_seed.sql betiği ile roller, 12 kullanıcı, 10 dağıtım bölgesi, 12 teslimat adresi, 10 yayın/kutu paketi, "
+        "14 abonelik talebi, onay/red/iptal kararları ve 12 dağıtım kaydı sisteme yüklendi."
     )
 
     # --- 4. GÜNCEL VERİTABANI VE UML DİYAGRAMI ---
@@ -591,15 +624,27 @@ END; $$;"""
     add_body(
         doc,
         "Geliştirilen Bölgesel Kapasite ve Onay Yönetimli Abonelik & Yayın/Kutu Dağıtım Sistemi; iki farklı kullanıcı yetkisi, "
-        "BCrypt doğrulamalı giriş ekranı, beş temel veri işleminde tam CRUD ve arama yeteneği, tetikleyiciler, saklı yordamlar "
+        "BCrypt doğrulamalı giriş ekranı, tüm temel veri nesnelerinde tam CRUD ve arama yeteneği, tetikleyiciler, saklı yordamlar "
         "ve 3NF uyumlu ilişkisel tasarımıyla ders isterlerinin tamamını karşılamaktadır."
+    )
+    add_heading(doc, "5.1. Mevcut Projelerden Farkımız (Karşılaştırma)", level=2)
+    add_styled_table(
+        doc,
+        ["Kriter", "Klasik Abonelik Projeleri", "Bu Projenin Özgün Yaklaşımı"],
+        [
+            ["Kapasite Kontrolü", "Yalnızca uygulama kodunda SELECT + IF kontrolü", "sp_abonelik_onayla içinde FOR UPDATE OF ab, b satır kilidi ve CHECK kısıtı"],
+            ["Adres & Bölge İlişkisi", "Bölge bilgisi abonelikte tekrarlanır veya adres yok", "3NF uyumlu adresler tablosu + trg_adres_bolge_koruma ile otomatik kapasite aktarımı"],
+            ["Denetim Logları", "ON DELETE CASCADE ile abonelik silinince log da silinir", "REVOKE + FK'sız abonelik_loglari sayesinde DELETE logları dahi korunur"],
+            ["Mükerrer Talep & Tekil Adres", "Uygulama içi uyarıya bağlıdır", "Kısmi UNIQUE indeksler (WHERE durum IN ('BEKLEMEDE','AKTIF')) ile DB koruması"],
+            ["Parola & Yetki Güvenliği", "Düz metin şifre veya yalnızca UI gizleme", "BCrypt (workFactor=12), Cookie RBAC ve DB yordamlarında IDOR sahiplik kontrolü"],
+        ],
+        col_widths_cm=[3.6, 5.4, 7.6]
     )
     add_body(
         doc,
-        "Mevcut klasik abonelik uygulamalarına göre en güçlü yönü, kapasite aşımını uygulama belleğinde değil doğrudan veritabanı "
-        "satır kilidi altında engellemesi ve silinen aboneliklerin dahi denetim izini korumasıdır. İleriki aşamalarda kurye rolü "
-        "eklenerek mobil teslimat onayı ve e-posta bildirim servisi sisteme entegre edilebilir. Proje sürecinde PostgreSQL kilitleme "
-        "mekanizmaları, tetikleyici tasarımı ve parametreli Npgsql mimarisi konusunda pratik mühendislik deneyimi kazanıldı."
+        "Sistemin geliştirilebilecek yönü olarak ileriki aşamalarda kurye rolü eklenerek saha teslimat onayı ve otomatik "
+        "e-posta bildirimi entegre edilebilir. Proje sürecinde PostgreSQL satır kilitleme mekanizmaları, çoklu tetikleyici "
+        "senkronizasyonu ve parametreli Npgsql mimarisi konusunda kapsamlı mühendislik deneyimi kazanıldı."
     )
 
     # --- 6. KAYNAKÇA ---
