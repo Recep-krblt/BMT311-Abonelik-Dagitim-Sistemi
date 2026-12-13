@@ -1,0 +1,127 @@
+@model List<AbonelikSistemi.Web.Models.DagitimKaydi>
+@using AbonelikSistemi.Web.Helpers
+@{
+    ViewData["Title"] = "Dağıtım Kayıtları (CRUD)";
+    var aktifAbonelikler = ViewBag.AktifAbonelikler as List<AbonelikSistemi.Web.Models.AbonelikDetay> ?? [];
+    var arama = ViewBag.Arama as string ?? "";
+    var seciliDurum = ViewBag.Durum as string ?? "";
+}
+
+<div class="split-grid">
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Yeni Dağıtım Kaydı</h2>
+        </div>
+        <form asp-action="DagitimEkle" method="post" class="form-grid">
+            @Html.AntiForgeryToken()
+            <div>
+                <label class="field-label" for="abonelikId">Aktif Abonelik</label>
+                <select id="abonelikId" name="abonelikId" required>
+                    @foreach (var ab in aktifAbonelikler)
+                    {
+                        <option value="@ab.AbonelikId">#@ab.AbonelikId — @ab.AboneAdSoyad (@ab.PaketAdi · @ab.BolgeAdi)</option>
+                    }
+                </select>
+            </div>
+            <div class="form-row">
+                <div>
+                    <label class="field-label" for="dagitimTarihi">Dağıtım Tarihi</label>
+                    <input id="dagitimTarihi" name="dagitimTarihi" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" required />
+                </div>
+                <div>
+                    <label class="field-label" for="teslimDurumu">Teslim Durumu</label>
+                    <select id="teslimDurumu" name="teslimDurumu">
+                        <option value="HAZIRLANIYOR">HAZIRLANIYOR</option>
+                        <option value="DAGITIMDA">DAGITIMDA</option>
+                        <option value="TESLIM_EDILDI">TESLIM_EDILDI</option>
+                    </select>
+                </div>
+            </div>
+            <div>
+                <label class="field-label" for="notlar">Notlar</label>
+                <input id="notlar" name="notlar" type="text" maxlength="200" placeholder="Kurye / teslimat notu..." />
+            </div>
+            <button type="submit" class="btn btn-primary" disabled="@(aktifAbonelikler.Count == 0)">Dağıtım Ekle</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Gönderi / Kutu Dağıtım Listesi (@Model.Count)</h2>
+            <form method="get" class="filter-bar">
+                <input type="text" name="q" value="@arama" placeholder="Abone, paket veya bölge ara..." />
+                <select name="durum">
+                    <option value="">Tüm Durumlar</option>
+                    @foreach (var d in new[] { "HAZIRLANIYOR", "DAGITIMDA", "TESLIM_EDILDI", "IPTAL" })
+                    {
+                        <option value="@d" selected="@(seciliDurum == d)">@d</option>
+                    }
+                </select>
+                <button type="submit" class="btn btn-secondary btn-sm">Ara</button>
+            </form>
+        </div>
+
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Abone / Paket</th>
+                        <th>Bölge / Adres</th>
+                        <th>Tarih</th>
+                        <th>Durum</th>
+                        <th>İşlemler</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var d in Model)
+                    {
+                        <tr>
+                            <td class="tabular">#@d.DagitimId</td>
+                            <td>
+                                <strong>@d.AboneAdSoyad</strong><br />
+                                <span style="font-size:12px; color:var(--ink-muted);">@d.PaketAdi (Abn #@d.AbonelikId)</span>
+                            </td>
+                            <td style="font-size:12.5px;">
+                                <strong>@d.BolgeTamAd</strong><br />
+                                <span style="color:var(--ink-muted);">@d.AcikAdres</span>
+                            </td>
+                            <td class="tabular">@d.DagitimTarihi.ToString("dd.MM.yyyy")</td>
+                            <td>
+                                <span class="badge @UiHelper.DagitimBadgeClass(d.TeslimDurumu)">@d.TeslimDurumu</span>
+                                @if (!string.IsNullOrWhiteSpace(d.Notlar))
+                                {
+                                    <div style="font-size:11.5px; color:var(--ink-muted); margin-top:4px;">@d.Notlar</div>
+                                }
+                            </td>
+                            <td>
+                                <div style="display:flex; flex-direction:column; gap:6px;">
+                                    <details class="inline-edit">
+                                        <summary>Durum Güncelle</summary>
+                                        <form asp-action="DagitimGuncelle" method="post" class="form-grid" style="margin-top:6px;">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="dagitimId" value="@d.DagitimId" />
+                                            <select name="teslimDurumu">
+                                                @foreach (var st in new[] { "HAZIRLANIYOR", "DAGITIMDA", "TESLIM_EDILDI", "IPTAL" })
+                                                {
+                                                    <option value="@st" selected="@(d.TeslimDurumu == st)">@st</option>
+                                                }
+                                            </select>
+                                            <input type="text" name="notlar" value="@d.Notlar" placeholder="Not..." />
+                                            <button type="submit" class="btn btn-primary btn-sm">Güncelle</button>
+                                        </form>
+                                    </details>
+                                    <form asp-action="DagitimSil" method="post" onsubmit="return confirm('Dağıtım kaydı silinsin mi?');">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="dagitimId" value="@d.DagitimId" />
+                                        <button type="submit" class="btn btn-outline-danger btn-sm">Sil</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

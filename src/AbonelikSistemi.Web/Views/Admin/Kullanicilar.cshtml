@@ -1,0 +1,128 @@
+@model List<AbonelikSistemi.Web.Models.Kullanici>
+@{
+    ViewData["Title"] = "Kullanıcılar & Yetkiler (CRUD)";
+    var roller = ViewBag.Roller as List<AbonelikSistemi.Web.Models.Rol> ?? [];
+    var arama = ViewBag.Arama as string ?? "";
+    var seciliRol = ViewBag.Rol as string ?? "";
+}
+
+<div class="split-grid">
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Yeni Kullanıcı Ekle</h2>
+        </div>
+        <form asp-action="KullaniciEkle" method="post" class="form-grid">
+            @Html.AntiForgeryToken()
+            <div>
+                <label class="field-label" for="rolId">Yetki Rolü</label>
+                <select id="rolId" name="rolId" required>
+                    @foreach (var r in roller)
+                    {
+                        <option value="@r.RolId">@r.RolAdi</option>
+                    }
+                </select>
+            </div>
+            <div class="form-row">
+                <div>
+                    <label class="field-label" for="ad">Ad</label>
+                    <input id="ad" name="ad" type="text" required maxlength="50" />
+                </div>
+                <div>
+                    <label class="field-label" for="soyad">Soyad</label>
+                    <input id="soyad" name="soyad" type="text" required maxlength="50" />
+                </div>
+            </div>
+            <div>
+                <label class="field-label" for="eposta">E-posta</label>
+                <input id="eposta" name="eposta" type="email" required maxlength="100" />
+            </div>
+            <div>
+                <label class="field-label" for="telefon">Telefon</label>
+                <input id="telefon" name="telefon" type="text" maxlength="15" />
+            </div>
+            <div>
+                <label class="field-label" for="sifre">Başlangıç Şifresi</label>
+                <input id="sifre" name="sifre" type="password" minlength="6" required />
+            </div>
+            <button type="submit" class="btn btn-primary">Kullanıcı Oluştur</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Kullanıcı Listesi (@Model.Count)</h2>
+            <form method="get" class="filter-bar">
+                <input type="text" name="q" value="@arama" placeholder="Ad, soyad veya e-posta..." />
+                <select name="rol">
+                    <option value="">Tüm Roller</option>
+                    @foreach (var r in roller)
+                    {
+                        <option value="@r.RolAdi" selected="@(seciliRol == r.RolAdi)">@r.RolAdi</option>
+                    }
+                </select>
+                <button type="submit" class="btn btn-secondary btn-sm">Ara</button>
+            </form>
+        </div>
+
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Ad Soyad</th>
+                        <th>E-posta / Telefon</th>
+                        <th>Rol</th>
+                        <th>Durum</th>
+                        <th>İşlemler</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var u in Model)
+                    {
+                        <tr>
+                            <td class="tabular">@u.KullaniciId</td>
+                            <td><strong>@u.AdSoyad</strong></td>
+                            <td>
+                                @u.Eposta<br />
+                                <span style="font-size:12px; color:var(--ink-muted);">@(u.Telefon ?? "-")</span>
+                            </td>
+                            <td><span class="badge @(u.RolAdi == "YONETICI" ? "badge-dagitim" : "badge-muted")">@u.RolAdi</span></td>
+                            <td><span class="badge @(u.AktifMi ? "badge-aktif" : "badge-red")">@(u.AktifMi ? "Aktif" : "Pasif")</span></td>
+                            <td>
+                                <div style="display:flex; flex-direction:column; gap:6px;">
+                                    <details class="inline-edit">
+                                        <summary>Düzenle</summary>
+                                        <form asp-action="KullaniciGuncelle" method="post" class="form-grid" style="margin-top:6px; min-width:230px;">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="kullaniciId" value="@u.KullaniciId" />
+                                            <select name="rolId">
+                                                @foreach (var r in roller)
+                                                {
+                                                    <option value="@r.RolId" selected="@(r.RolId == u.RolId)">@r.RolAdi</option>
+                                                }
+                                            </select>
+                                            <input type="text" name="ad" value="@u.Ad" required />
+                                            <input type="text" name="soyad" value="@u.Soyad" required />
+                                            <input type="email" name="eposta" value="@u.Eposta" required />
+                                            <input type="text" name="telefon" value="@u.Telefon" />
+                                            <input type="password" name="yeniSifre" placeholder="Yeni şifre (boşsa değişmez)" />
+                                            <label style="font-size:12px;">
+                                                <input type="checkbox" name="aktifMi" value="true" checked="@u.AktifMi" /> Hesap Aktif
+                                            </label>
+                                            <button type="submit" class="btn btn-primary btn-sm">Kaydet</button>
+                                        </form>
+                                    </details>
+                                    <form asp-action="KullaniciSil" method="post" onsubmit="return confirm('Bu kullanıcıyı silmek istediğinize emin misiniz?');">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="kullaniciId" value="@u.KullaniciId" />
+                                        <button type="submit" class="btn btn-outline-danger btn-sm">Sil</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

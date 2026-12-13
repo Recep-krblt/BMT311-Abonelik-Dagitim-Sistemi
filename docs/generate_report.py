@@ -1,0 +1,635 @@
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from docx import Document
+from docx.enum.table import WD_TABLE_ALIGNMENT, WD_ALIGN_VERTICAL
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement, parse_xml
+from docx.oxml.ns import nsdecls, qn
+from docx.shared import Cm, Inches, Pt, RGBColor
+
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+ROOT = Path(__file__).resolve().parent
+DIAGRAMS_DIR = ROOT / "diagrams"
+SCREENSHOTS_DIR = ROOT / "screenshots"
+OUT_DOCX = ROOT / "BMT311_Proje_Raporu.docx"
+
+NAVY = RGBColor(19, 35, 58)
+DARK = RGBColor(15, 23, 42)
+MUTED = RGBColor(71, 85, 105)
+BLACK = RGBColor(0, 0, 0)
+
+
+def set_cell_shading(cell, fill_hex: str):
+    shading = parse_xml(f'<w:shd {nsdecls("w")} w:fill="{fill_hex}"/>')
+    cell._tc.get_or_add_tcPr().append(shading)
+
+
+def set_table_borders(table, color="CBD5E1"):
+    tblPr = table._tbl.tblPr
+    borders = parse_xml(
+        f'<w:tblBorders {nsdecls("w")}>'
+        f'<w:top w:val="single" w:sz="6" w:space="0" w:color="{color}"/>'
+        f'<w:bottom w:val="single" w:sz="6" w:space="0" w:color="{color}"/>'
+        f'<w:insideH w:val="single" w:sz="4" w:space="0" w:color="{color}"/>'
+        f'<w:left w:val="none"/><w:right w:val="none"/><w:insideV w:val="none"/>'
+        f'</w:tblBorders>'
+    )
+    tblPr.append(borders)
+
+
+def protect_table_rows(table):
+    for idx, row in enumerate(table.rows):
+        trPr = row._tr.get_or_add_trPr()
+        for tag in ("cantSplit", "tblHeader"):
+            for existing in trPr.findall(qn(f"w:{tag}")):
+                trPr.remove(existing)
+        trPr.append(OxmlElement("w:cantSplit"))
+        if idx == 0:
+            trPr.append(OxmlElement("w:tblHeader"))
+
+
+def add_styled_table(doc: Document, headers: list[str], rows: list[list[str]], col_widths_cm: list[float] | None = None):
+    table = doc.add_table(rows=1 + len(rows), cols=len(headers))
+    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    set_table_borders(table)
+
+    for c_idx, h_text in enumerate(headers):
+        cell = table.rows[0].cells[c_idx]
+        set_cell_shading(cell, "13233A")
+        cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+        p = cell.paragraphs[0]
+        p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        p.paragraph_format.space_before = Pt(3)
+        p.paragraph_format.space_after = Pt(3)
+        r = p.add_run(h_text)
+        r.bold = True
+        r.font.name = "Calibri"
+        r.font.size = Pt(9.5)
+        r.font.color.rgb = RGBColor(255, 255, 255)
+
+    for r_idx, row_vals in enumerate(rows):
+        bg = "F8FAFC" if r_idx % 2 == 1 else "FFFFFF"
+        for c_idx, val in enumerate(row_vals):
+            cell = table.rows[r_idx + 1].cells[c_idx]
+            set_cell_shading(cell, bg)
+            cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+            p = cell.paragraphs[0]
+            p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+            p.paragraph_format.space_before = Pt(2)
+            p.paragraph_format.space_after = Pt(2)
+            r = p.add_run(val)
+            r.font.name = "Calibri"
+            r.font.size = Pt(9)
+            r.font.color.rgb = DARK
+
+    if col_widths_cm:
+        for row in table.rows:
+            for c_idx, w in enumerate(col_widths_cm):
+                row.cells[c_idx].width = Cm(w)
+
+    protect_table_rows(table)
+    sp = doc.add_paragraph()
+    sp.paragraph_format.space_before = Pt(0)
+    sp.paragraph_format.space_after = Pt(4)
+    return table
+
+
+def add_heading(doc: Document, text: str, level: int = 1):
+    p = doc.add_paragraph(style=f"Heading {level}")
+    p.paragraph_format.keep_with_next = True
+    p.paragraph_format.space_before = Pt(14 if level == 1 else 10)
+    p.paragraph_format.space_after = Pt(4)
+    r = p.add_run(text)
+    r.font.name = "Calibri"
+    r.font.bold = True
+    r.font.size = Pt(14 if level == 1 else (12 if level == 2 else 11))
+    r.font.color.rgb = NAVY if level <= 2 else DARK
+    return p
+
+
+def add_body(doc: Document, text: str, bold_prefix: str | None = None):
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+    p.paragraph_format.line_spacing = 1.15
+    p.paragraph_format.space_after = Pt(6)
+    if bold_prefix:
+        rb = p.add_run(bold_prefix)
+        rb.bold = True
+        rb.font.name = "Calibri"
+        rb.font.size = Pt(10.5)
+        rb.font.color.rgb = DARK
+    r = p.add_run(text)
+    r.font.name = "Calibri"
+    r.font.size = Pt(10.5)
+    r.font.color.rgb = DARK
+    return p
+
+
+def add_bullet(doc: Document, bold_prefix: str, text: str):
+    p = doc.add_paragraph(style="List Bullet")
+    p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    p.paragraph_format.line_spacing = 1.15
+    p.paragraph_format.space_after = Pt(3)
+    if bold_prefix:
+        rb = p.add_run(bold_prefix)
+        rb.bold = True
+        rb.font.name = "Calibri"
+        rb.font.size = Pt(10.5)
+        rb.font.color.rgb = DARK
+    r = p.add_run(text)
+    r.font.name = "Calibri"
+    r.font.size = Pt(10.5)
+    r.font.color.rgb = DARK
+    return p
+
+
+def add_code_block(doc: Document, code: str):
+    tbl = doc.add_table(rows=1, cols=1)
+    tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    cell = tbl.rows[0].cells[0]
+    set_cell_shading(cell, "F1F5F9")
+    set_table_borders(tbl, "CBD5E1")
+    for idx, line in enumerate(code.strip("\n").splitlines()):
+        p = cell.paragraphs[0] if idx == 0 else cell.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        p.paragraph_format.space_before = Pt(0)
+        p.paragraph_format.space_after = Pt(0)
+        p.paragraph_format.line_spacing = 1.05
+        r = p.add_run(line)
+        r.font.name = "Consolas"
+        r.font.size = Pt(8.5)
+        r.font.color.rgb = DARK
+    protect_table_rows(tbl)
+    sp = doc.add_paragraph()
+    sp.paragraph_format.space_after = Pt(4)
+
+
+def add_figure(doc: Document, img_path: Path, caption: str, width_cm: float = 16.0):
+    if not img_path.exists():
+        return
+    p_img = doc.add_paragraph()
+    p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p_img.paragraph_format.keep_with_next = True
+    p_img.paragraph_format.space_before = Pt(6)
+    p_img.paragraph_format.space_after = Pt(3)
+    p_img.add_run().add_picture(str(img_path), width=Cm(width_cm))
+
+    p_cap = doc.add_paragraph()
+    p_cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p_cap.paragraph_format.space_after = Pt(8)
+    rc = p_cap.add_run(caption)
+    rc.italic = True
+    rc.font.name = "Calibri"
+    rc.font.size = Pt(9.5)
+    rc.font.color.rgb = MUTED
+
+
+def add_page_number_footer(section):
+    section.different_first_page_header_footer = True
+    footer = section.footer
+    p = footer.paragraphs[0]
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    r1 = p.add_run("Sayfa ")
+    r1.font.name = "Calibri"
+    r1.font.size = Pt(9)
+    r1.font.color.rgb = MUTED
+
+    fld = OxmlElement("w:fldSimple")
+    fld.set(qn("w:instr"), "PAGE")
+    p._p.append(fld)
+
+
+def add_toc_field(doc: Document):
+    add_heading(doc, "İÇİNDEKİLER", level=1)
+    p = doc.add_paragraph()
+    run = p.add_run()
+    fldChar1 = parse_xml(r'<w:fldChar %s w:fldCharType="begin"/>' % nsdecls("w"))
+    instrText = parse_xml(r'<w:instrText %s xml:space="preserve"> TOC \o "1-3" \h \z \u </w:instrText>' % nsdecls("w"))
+    fldChar2 = parse_xml(r'<w:fldChar %s w:fldCharType="separate"/>' % nsdecls("w"))
+    fldChar3 = parse_xml(r'<w:fldChar %s w:fldCharType="end"/>' % nsdecls("w"))
+    run._r.append(fldChar1)
+    run._r.append(instrText)
+    run._r.append(fldChar2)
+    run._r.append(fldChar3)
+    p.paragraph_format.space_after = Pt(6)
+    doc.add_page_break()
+
+
+def build_report():
+    doc = Document()
+    sec = doc.sections[0]
+    sec.page_width = Cm(21.0)
+    sec.page_height = Cm(29.7)
+    sec.top_margin = Cm(2.2)
+    sec.bottom_margin = Cm(2.2)
+    sec.left_margin = Cm(2.2)
+    sec.right_margin = Cm(2.2)
+    add_page_number_footer(sec)
+
+    # Metadata hygiene
+    doc.core_properties.title = "BMT-311 Proje Raporu - Bölgesel Kapasite ve Onay Yönetimli Abonelik & Dağıtım Sistemi"
+    doc.core_properties.author = "Recep Karabulut, Nurmammet Nazarov"
+    doc.core_properties.modified = datetime.now(timezone.utc)
+
+    # --- KAPAK ---
+    logo_path = DIAGRAMS_DIR / "gazi_logo.png"
+    if logo_path.exists():
+        p_logo = doc.add_paragraph()
+        p_logo.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_logo.paragraph_format.space_before = Pt(18)
+        p_logo.paragraph_format.space_after = Pt(16)
+        p_logo.add_run().add_picture(str(logo_path), width=Cm(5.0))
+
+    cover_lines = [
+        ("GAZİ ÜNİVERSİTESİ", 14, True, 4),
+        ("TEKNOLOJİ FAKÜLTESİ", 14, True, 4),
+        ("BİLGİSAYAR MÜHENDİSLİĞİ BÖLÜMÜ", 14, True, 28),
+        ("BMT-311 VERİ TABANI YÖNETİM SİSTEMLERİ", 13, True, 6),
+        ("2026-2027 GÜZ DÖNEMİ", 12, True, 6),
+        ("PROJE RAPORU", 13, True, 24),
+        ("Bölgesel Kapasite ve Onay Yönetimli Abonelik & Yayın/Kutu Dağıtım Sistemi", 13, True, 32),
+        ("GRUP ÜYELERİ:", 11.5, True, 6),
+        ("24181616068 – Recep Karabulut", 11.5, False, 4),
+        ("23181616402 – Nurmammet Nazarov", 11.5, False, 4),
+    ]
+    for txt, sz, is_b, sa in cover_lines:
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p.paragraph_format.space_after = Pt(sa)
+        r = p.add_run(txt)
+        r.font.name = "Calibri"
+        r.font.size = Pt(sz)
+        r.bold = is_b
+        r.font.color.rgb = BLACK
+
+    doc.add_page_break()
+
+    # --- İÇİNDEKİLER ---
+    add_toc_field(doc)
+
+    # --- 1. GİRİŞ ---
+    add_heading(doc, "1. GİRİŞ", level=1)
+    add_body(
+        doc,
+        "Basılı yayın ve periyodik kutu dağıtımı yapan işletmelerde abone taleplerinin kontrolsüz biçimde kabul edilmesi, "
+        "dağıtım bölgelerinde kurye kapasitesinin aşılmasına ve teslimat aksamalarına yol açmaktadır. Geliştirilen Bölgesel "
+        "Kapasite ve Onay Yönetimli Abonelik & Yayın/Kutu Dağıtım Sistemi, abone taleplerini bölge bazlı kota denetimiyle "
+        "yönetici onayına bağlayarak dağıtım operasyonlarını tutarlı bir veritabanı mimarisi üzerinde takip eder [1]."
+    )
+    add_body(
+        doc,
+        "Projenin temel amacı, veritabanı bütünlüğünü uygulama koduna bırakmadan doğrudan PostgreSQL üzerinde kısıtlar, "
+        "tetikleyiciler ve saklı yordamlar aracılığıyla garanti altına almaktır. Sistemin hedef kitlesini gazete, dergi ve "
+        "tematik kutu dağıtımı yapan bölgesel dağıtım firmaları ile bu yayınlara düzenli abone olmak isteyen son kullanıcılar oluşturur."
+    )
+    add_body(
+        doc,
+        "https://github.com/Recep-krblt/BMT311-Abonelik-Dagitim-Sistemi",
+        bold_prefix="GitHub Public Repo Adresi: "
+    )
+
+    # --- 2. PROJE İÇERİĞİ ---
+    add_heading(doc, "2. PROJE İÇERİĞİ", level=1)
+
+    add_heading(doc, "2.1. PROJE TANITIMI", level=2)
+    add_body(
+        doc,
+        "Sistemde Yönetici ve Abone olmak üzere iki yetki seviyesi bulunur. Abone rolündeki kullanıcılar kendi teslimat "
+        "adreslerini tanımlayıp günlük, haftalık veya aylık yayın paketleri arasından arama yaparak abonelik talebi oluşturur. "
+        "Oluşturulan talepler doğrudan aktifleşmez; bekleme kuyruğuna alınır ve yalnızca yetkili bir yönetici tarafından onaylandığında "
+        "bölge kapasitesi uygunsa aktifleşir. Kapasitesi dolmuş bir bölge için gelen onay isteği veritabanı saklı yordamı tarafından "
+        "satır kilidi altında reddedilir [2]."
+    )
+    add_body(
+        doc,
+        "Yönetim paneli üzerinden bölgeler, yayın paketleri, kullanıcılar, abonelikler ve dağıtım kayıtları için ekleme, listeleme, "
+        "güncelleme, silme ve parametreli arama işlemleri gerçekleştirilir. Abonelik durumu her değiştiğinde tetikleyici mekanizması "
+        "ilgili bölgenin aktif abone sayacını günceller ve değiştirilemeyen denetim günlüğüne kayıt düşer."
+    )
+
+    add_heading(doc, "2.2. PROJE TASARIM VE GELİŞTİRME AŞAMALARI", level=2)
+    add_body(
+        doc,
+        "Geliştirme süreci veritabanı merkezli katmanlı mimari yaklaşımıyla yürütüldü. İlk aşamada varlık-ilişki sınırları "
+        "belirlenerek 3NF şeması kuruldu; ikinci aşamada Npgsql sürücüsü üzerinden parametreli SQL sorguları ve saklı yordam "
+        "çağrıları yazıldı; üçüncü aşamada ise rol bazlı ASP.NET Core MVC arayüzleri ve entegrasyon testleri tamamlandı [3]."
+    )
+    add_body(
+        doc,
+        "Geliştirme sırasında karşılaşılan başlıca teknik problemler ve uygulanan çözümler aşağıda özetlenmiştir:"
+    )
+    add_bullet(
+        doc,
+        "Eşzamanlı Onay Yarışı (Race Condition): ",
+        "İki yöneticinin aynı bölgedeki son boş kontenjanı aynı anda onaylaması riskini önlemek için sp_abonelik_onayla "
+        "yordamında abonelikler ve bolgeler satırları FOR UPDATE OF ab, b ile kilitlendi [2]."
+    )
+    add_bullet(
+        doc,
+        "Adres Bölgesi Değişiminde Sayaç Kayması: ",
+        "Aktif aboneliği bulunan bir adresin başka bir bölgeye taşınması durumunda yalnızca abonelikler tablosunu izleyen "
+        "tetikleyicinin yetersiz kaldığı tespit edildi; adresler tablosuna eklenen trg_adres_bolge_koruma tetikleyicisi ile iki "
+        "bölge artan bolge_id sırasıyla kilitlenerek deadlocksız kapasite aktarımı sağlandı."
+    )
+    add_bullet(
+        doc,
+        "Silme İşleminde Denetim İzi Kaybı: ",
+        "Silinen aboneliklere ait durum geçmişinin kaybolmaması için abonelik_loglari tablosunda abonelik_id üzerinde sert "
+        "yabancı anahtar kısıtı tutulmadı ve doğrudan yazma yetkisi PUBLIC rolünden REVOKE ile kaldırıldı."
+    )
+
+    add_body(
+        doc,
+        "Kapasite kontrolü ile onay ve durum loglama mekanizmasının çekirdek SQL yordamları aşağıda sunulmuştur:"
+    )
+    add_code_block(
+        doc,
+        """CREATE OR REPLACE PROCEDURE sp_abonelik_onayla(
+    p_abonelik_id INT, p_yonetici_id INT, p_onayla BOOLEAN, p_red_nedeni VARCHAR DEFAULT NULL
+) LANGUAGE plpgsql AS $$
+BEGIN
+    -- Yönetici yetkisi kontrolü + FOR UPDATE OF ab, b satır kilidi
+    IF p_onayla THEN
+        IF v_aktif_abone >= v_maks_kapasite THEN
+            RAISE EXCEPTION '% bölgesi dağıtım kapasitesi dolu (% / %).', v_bolge_adi, v_aktif_abone, v_maks_kapasite;
+        END IF;
+        UPDATE abonelikler SET durum = 'AKTIF', onaylayan_id = p_yonetici_id,
+            baslangic_tarihi = CURRENT_DATE, bitis_tarihi = CURRENT_DATE + v_sure_gun
+        WHERE abonelik_id = p_abonelik_id;
+    ELSE
+        UPDATE abonelikler SET durum = 'REDDEDILDI', onaylayan_id = p_yonetici_id,
+            red_nedeni = COALESCE(NULLIF(TRIM(p_red_nedeni), ''), 'Yönetici tarafından reddedildi')
+        WHERE abonelik_id = p_abonelik_id;
+    END IF;
+END; $$;"""
+    )
+
+    # En fazla 5 adet ekran görüntüsü
+    screenshots = sorted(SCREENSHOTS_DIR.glob("*.png"))[:5] if SCREENSHOTS_DIR.exists() else []
+    if screenshots:
+        for idx, shot in enumerate(screenshots, start=1):
+            label = shot.stem.replace("_", " ").title()
+            add_figure(doc, shot, f"Şekil {idx}: Uygulama Ekran Görüntüsü — {label}", width_cm=15.5)
+    else:
+        add_body(
+            doc,
+            "Not: Uygulama ekran görüntüleri canlı veritabanı doğrulaması sonrasında en fazla 5 adet olarak bu bölüme eklenecektir."
+        )
+
+    add_heading(doc, "2.3. KULLANILAN TEKNOLOJİLER", level=2)
+    add_bullet(
+        doc,
+        "PostgreSQL 17: ",
+        "Oracle DB ve PostgreSQL seçenekleri arasından açık kaynaklı olması, plpgsql saklı yordam ve tetikleyici desteği, "
+        "kısmi benzersiz indeksler ve yüksek eşzamanlılık kilitleme özellikleri nedeniyle tercih edildi [2]."
+    )
+    add_bullet(
+        doc,
+        "C# ve .NET 9 ASP.NET Core MVC: ",
+        "Zorunlu tutulan C#/Java dilleri arasından .NET 9 ekosistemi seçildi; MVC mimarisi hem Windows hem Linux/macOS "
+        "ortamlarında ek kurulum gerektirmeden tarayıcı üzerinden erişilebilir rol panelleri sağladı [3]."
+    )
+    add_bullet(
+        doc,
+        "Npgsql 9.0.3 & Parametreli SQL: ",
+        "ORM soyutlaması yerine doğrudan Npgsql kullanılarak tüm JOIN sorguları, görünümler ve CALL saklı yordam çağrıları "
+        "parametreli biçimde çalıştırıldı ve SQL enjeksiyonu riski sıfırlandı [4]."
+    )
+    add_bullet(
+        doc,
+        "BCrypt.Net-Next 4.2.0 & Çerez Kimlik Doğrulama: ",
+        "Kullanıcı parolaları düz metin yerine workFactor=12 BCrypt özetiyle saklandı ve HttpOnly oturum çerezleriyle "
+        "YONETICI/ABONE yetki ayrımı zorunlu kılındı [5]."
+    )
+
+    # --- 3. VERİ TABANI TASARIM AŞAMALARI ---
+    add_heading(doc, "3. VERİ TABANI TASARIM AŞAMALARI", level=1)
+
+    # 3.1 Kavramsal Tasarım
+    add_heading(doc, "3.1. Kavramsal Tasarım (Adım 1–4)", level=2)
+    add_body(
+        doc,
+        "Kavramsal veritabanı tasarımı Connolly ve Begg tarafından tanımlanan Adım 1–4 metodolojisine göre yürütüldü [6]:"
+    )
+    add_bullet(
+        doc,
+        "Adım 1 — Varlık Tiplerinin Belirlenmesi: ",
+        "Sistem gereksinimlerinden Roller, Kullanıcılar, Bölgeler, Adresler, Yayın Paketleri, Abonelikler, Dağıtım Kayıtları "
+        "ve Abonelik Logları olmak üzere sekiz varlık belirlendi."
+    )
+    add_bullet(
+        doc,
+        "Adım 2 — İlişki Tiplerinin Belirlenmesi: ",
+        "Roller kullanıcıları belirler; kullanıcılar teslimat adreslerini tanımlar; bölgeler adresleri kapsar; yayın paketleri "
+        "aboneliklerde seçilir; yöneticiler abonelikleri onaylar; aktif abonelikler dağıtım kayıtları üretir ve durum "
+        "değişimleri abonelik loglarına işlenir."
+    )
+    add_bullet(
+        doc,
+        "Adım 3 — İlişki ve Kardinalitelerin Bağlanması: ",
+        "Roller–Kullanıcılar (1:N), Kullanıcılar–Adresler (1:N), Bölgeler–Adresler (1:N), Adresler–Abonelikler (1:N), "
+        "Paketler–Abonelikler (1:N), Yönetici–Abonelikler (0..1:N) ve Abonelikler–Dağıtım Kayıtları (1:N) kardinaliteleri belirlendi."
+    )
+    add_bullet(
+        doc,
+        "Adım 4 — Öznitelikler ve Anahtarların Belirlenmesi: ",
+        "Her varlık için yapay birincil anahtarlar ve eposta, rol_adi, paket_adi ile sehir+bolge_adi üzerinde aday benzersiz "
+        "anahtarlar tanımlandı."
+    )
+
+    add_figure(
+        doc,
+        DIAGRAMS_DIR / "kavramsal_er_diyagrami.png",
+        "Şekil: Kavramsal ER Diyagramı — Varlıklar, İlişkiler ve Kardinaliteler",
+        width_cm=16.5
+    )
+
+    add_heading(doc, "Veri Sözlüğü", level=3)
+    add_styled_table(
+        doc,
+        ["Tablo", "Alan Adı", "Veri Tipi", "Kısıtlar", "Açıklama"],
+        [
+            ["roller", "rol_id", "SERIAL", "PK", "Rol tekil kimliği"],
+            ["roller", "rol_adi", "VARCHAR(20)", "NOT NULL, UNIQUE", "YONETICI veya ABONE"],
+            ["kullanicilar", "kullanici_id", "SERIAL", "PK", "Kullanıcı tekil kimliği"],
+            ["kullanicilar", "rol_id", "INT", "FK -> roller", "Atanan kullanıcı yetkisi"],
+            ["kullanicilar", "ad, soyad", "VARCHAR(50)", "NOT NULL", "Kullanıcı ad ve soyadı"],
+            ["kullanicilar", "eposta", "VARCHAR(100)", "NOT NULL, UNIQUE", "Giriş e-posta adresi"],
+            ["kullanicilar", "sifre_hash", "VARCHAR(255)", "NOT NULL", "BCrypt parola özeti"],
+            ["kullanicilar", "aktif_mi", "BOOLEAN", "DEFAULT TRUE", "Hesap aktiflik durumu"],
+            ["bolgeler", "bolge_id", "SERIAL", "PK", "Dağıtım bölgesi kimliği"],
+            ["bolgeler", "bolge_adi, sehir", "VARCHAR(60/40)", "UNIQUE (sehir, bolge_adi)", "İl ve ilçe/mahalle adı"],
+            ["bolgeler", "maks_kapasite", "INT", "CHECK (> 0)", "Bölge abone üst sınırı"],
+            ["bolgeler", "aktif_abone_sayisi", "INT", "CHECK (0..maks)", "Trigger ile tutulan aktif sayaç"],
+            ["adresler", "adres_id", "SERIAL", "PK", "Teslimat adresi kimliği"],
+            ["adresler", "kullanici_id, bolge_id", "INT", "FK -> kullanicilar / bolgeler", "Adres sahibi ve dağıtım bölgesi"],
+            ["adresler", "adres_basligi, acik_adres", "VARCHAR(40/250)", "NOT NULL", "Adres etiketi ve açık metni"],
+            ["adresler", "varsayilan_mi", "BOOLEAN", "Partial UNIQUE", "Kullanıcı başına tek varsayılan adres"],
+            ["yayin_paketleri", "paket_id", "SERIAL", "PK", "Yayın veya kutu paketi kimliği"],
+            ["yayin_paketleri", "paket_adi", "VARCHAR(100)", "NOT NULL, UNIQUE", "Paket adı"],
+            ["yayin_paketleri", "yayin_turu", "VARCHAR(20)", "CHECK (GAZETE/DERGI/KUTU)", "Yayın kategorisi"],
+            ["yayin_paketleri", "dagitim_periyodu", "VARCHAR(20)", "CHECK (GUNLUK/HAFTALIK/AYLIK)", "Dağıtım sıklığı"],
+            ["yayin_paketleri", "abonelik_suresi_gun, ucret", "INT / NUMERIC(10,2)", "CHECK (>0 / >=0)", "Süre ve paket bedeli"],
+            ["abonelikler", "abonelik_id", "SERIAL", "PK", "Abonelik talebi/sözleşme kimliği"],
+            ["abonelikler", "adres_id, paket_id", "INT", "FK -> adresler / paketler", "Teslimat adresi ve seçilen paket"],
+            ["abonelikler", "onaylayan_id", "INT", "FK -> kullanicilar (NULL)", "Onay/red işlemi yapan yönetici"],
+            ["abonelikler", "durum", "VARCHAR(20)", "CHECK (5 durum)", "BEKLEMEDE, AKTIF, REDDEDILDI, IPTAL, SURESI_DOLDU"],
+            ["abonelikler", "baslangic_tarihi, bitis_tarihi", "DATE", "CHECK (bitis >= baslangic)", "Aktif abonelik geçerlilik aralığı"],
+            ["dagitim_kayitlari", "dagitim_id", "SERIAL", "PK", "Gönderi teslimat kaydı kimliği"],
+            ["dagitim_kayitlari", "abonelik_id", "INT", "FK -> abonelikler (CASCADE)", "İlgili aktif abonelik"],
+            ["dagitim_kayitlari", "teslim_durumu", "VARCHAR(20)", "CHECK (4 durum)", "HAZIRLANIYOR, DAGITIMDA, TESLIM_EDILDI, IPTAL"],
+            ["abonelik_loglari", "log_id", "SERIAL", "PK", "Denetim logu kimliği"],
+            ["abonelik_loglari", "abonelik_id, islem_tipi", "INT / VARCHAR(10)", "CHECK (INSERT/UPDATE/DELETE)", "Trigger tarafından izlenen işlem kaydı"],
+        ],
+        col_widths_cm=[2.8, 3.6, 3.0, 3.6, 3.6]
+    )
+
+    # 3.2 Mantıksal Tasarım
+    add_heading(doc, "3.2. Mantıksal Tasarım ve Normalleştirmeler (UNF–3NF)", level=2)
+    add_body(
+        doc,
+        "Mantıksal modelde varlıklar güçlü ve zayıf tiplere ayrıldı, çoktan-çoğa ilişkiler ara tabloyla çözüldü ve tüm "
+        "ilişki şemaları üçüncü normal forma kadar adım adım normalleştirildi:"
+    )
+    add_styled_table(
+        doc,
+        ["Varlık Adı", "Varlık Tipi", "İlişki / Bağımlılık Gerekçesi"],
+        [
+            ["roller, kullanicilar, bolgeler, yayin_paketleri", "Güçlü Varlık", "Kendi birincil anahtarlarıyla bağımsız var olabilen temel varlıklar"],
+            ["adresler", "Zayıf / Bağımlı Varlık", "Bir kullanıcıya bağlıdır (ON DELETE CASCADE); kullanıcı olmadan anlam taşımaz"],
+            ["abonelikler", "İlişkisel / Bağımlı Varlık", "Adresler ile Yayın Paketleri arasındaki N:M ilişkiyi 1:N ilişkilerine böler"],
+            ["dagitim_kayitlari", "Zayıf Varlık", "Yalnızca aktif bir aboneliğe bağlı olarak üretilir (ON DELETE CASCADE)"],
+            ["abonelik_loglari", "Denetim / Zayıf Varlık", "Abonelik yaşam döngüsünü izler; DELETE loglarını korumak için sert FK içermez"],
+        ],
+        col_widths_cm=[4.2, 3.6, 8.8]
+    )
+
+    add_heading(doc, "Normalleştirme Adımları (UNF -> 1NF -> 2NF -> 3NF)", level=3)
+    add_bullet(
+        doc,
+        "UNF (Normalleştirilmemiş Form): ",
+        "Başlangıçta tek bir sipariş formunda abonenin adı, rolü, birden fazla teslimat adresi, seçtiği paketler ve "
+        "dağıtım tarihleri tekrarlayan gruplar halinde tek satırda tutuluyordu."
+    )
+    add_bullet(
+        doc,
+        "1NF (Birinci Normal Form): ",
+        "Tekrarlayan adres, paket ve teslimat grupları ayrıştırılarak her hücrede tek atomik değer bulunması sağlandı ve "
+        "her satıra birincil anahtar atandı."
+    )
+    add_bullet(
+        doc,
+        "2NF (İkinci Normal Form): ",
+        "Bileşik anahtarlara kısmi bağımlı olan paket_adi, ucret, yayin_turu öznitelikleri yayin_paketleri tablosuna; "
+        "sehir, bolge_adi, maks_kapasite öznitelikleri bolgeler tablosuna taşındı."
+    )
+    add_bullet(
+        doc,
+        "3NF (Üçüncü Normal Form): ",
+        "Geçişli (transitif) bağımlılıklar giderildi. kullanicilar içindeki rol açıklaması roller tablosuna ayrıldı. "
+        "abonelikler tablosunda bolge_id ayrıca tutulmayıp adres_id -> adresler.bolge_id üzerinden elde edildi. "
+        "bolgeler.aktif_abone_sayisi alanı ise eşzamanlı kapasite kilidini ve O(1) doluluk kontrolünü sağlamak amacıyla "
+        "trigger ile senkronize tutulan kontrollü türetilmiş nitelik olarak tasarlandı."
+    )
+
+    # 3.3 Fiziksel Tasarım
+    add_heading(doc, "3.3. Fiziksel Tasarım (Adım 3–8)", level=2)
+    add_bullet(
+        doc,
+        "Adım 3 — DBMS Veri Tiplerinin Belirlenmesi: ",
+        "PostgreSQL 17 üzerinde otomatik artan anahtarlar için SERIAL, metinler için sınırlı VARCHAR, parasal ücretler için "
+        "NUMERIC(10,2), zaman damgaları için TIMESTAMP ve DATE tipleri seçildi."
+    )
+    add_bullet(
+        doc,
+        "Adım 4 — İş Kuralları ve Türetilmiş Alanlar: ",
+        "CHECK kısıtları ile tarih ve durum tutarlılığı, kısmi UNIQUE indeksler ile tek varsayılan adres ve mükerrer "
+        "talep engeli, trg_abonelik_durum_ve_log ile türetilmiş abone sayacı korundu."
+    )
+    add_bullet(
+        doc,
+        "Adım 5 — Fiziksel İndeksleme: ",
+        "Sık aranan ad/soyad, şehir/bölge, yayın türü, abonelik durumu ve yabancı anahtar sütunları üzerine B-Tree indeksler eklendi."
+    )
+    add_bullet(
+        doc,
+        "Adım 6 — Görünümler ve Saklı Yordamlar: ",
+        "Raporlama için vw_bolge_doluluk_raporu, vw_paket_bolge_dagilim_raporu ve vw_abonelik_detay görünümleri; iş mantığı "
+        "için dört saklı yordam oluşturuldu."
+    )
+    add_bullet(
+        doc,
+        "Adım 7 — Güvenlik Mekanizmaları: ",
+        "BCrypt parola özetleme, SECURITY DEFINER SET search_path = public koruması ve abonelik_loglari üzerinde REVOKE uygulandı."
+    )
+    add_bullet(
+        doc,
+        "Adım 8 — İlk Verilerin Yüklenmesi: ",
+        "04_seed.sql betiği ile roller, test kullanıcıları, dört bölge, dört yayın paketi, örnek abonelik talepleri, "
+        "onaylar ve dağıtım kayıtları sisteme yüklendi."
+    )
+
+    # --- 4. GÜNCEL VERİTABANI VE UML DİYAGRAMI ---
+    add_heading(doc, "4. GÜNCEL VERİTABANI VE UML DİYAGRAMI", level=1)
+    add_body(
+        doc,
+        "Son durumda veritabanı sekiz tablo, üç rapor görünümü, üç tetikleyici ve dört saklı yordamdan oluşmaktadır. "
+        "Tablolar arası ilişkiler, birincil/yabancı anahtarlar, kardinaliteler ve yordam metotları aşağıdaki UML diyagramında "
+        "gösterilmiştir."
+    )
+    add_figure(
+        doc,
+        DIAGRAMS_DIR / "guncel_uml_veritabani_diyagrami.png",
+        "Şekil: Güncel Veritabanı Şeması ve UML Sınıf / İlişki Diyagramı",
+        width_cm=16.5
+    )
+
+    # --- 5. SONUÇ ---
+    add_heading(doc, "5. SONUÇ", level=1)
+    add_body(
+        doc,
+        "Geliştirilen Bölgesel Kapasite ve Onay Yönetimli Abonelik & Yayın/Kutu Dağıtım Sistemi; iki farklı kullanıcı yetkisi, "
+        "BCrypt doğrulamalı giriş ekranı, beş temel veri işleminde tam CRUD ve arama yeteneği, tetikleyiciler, saklı yordamlar "
+        "ve 3NF uyumlu ilişkisel tasarımıyla ders isterlerinin tamamını karşılamaktadır."
+    )
+    add_body(
+        doc,
+        "Mevcut klasik abonelik uygulamalarına göre en güçlü yönü, kapasite aşımını uygulama belleğinde değil doğrudan veritabanı "
+        "satır kilidi altında engellemesi ve silinen aboneliklerin dahi denetim izini korumasıdır. İleriki aşamalarda kurye rolü "
+        "eklenerek mobil teslimat onayı ve e-posta bildirim servisi sisteme entegre edilebilir. Proje sürecinde PostgreSQL kilitleme "
+        "mekanizmaları, tetikleyici tasarımı ve parametreli Npgsql mimarisi konusunda pratik mühendislik deneyimi kazanıldı."
+    )
+
+    # --- 6. KAYNAKÇA ---
+    add_heading(doc, "6. KAYNAKÇA", level=1)
+    refs = [
+        "PostgreSQL Global Development Group. PostgreSQL 17 Documentation: Triggers, PL/pgSQL and Explicit Locking. https://www.postgresql.org/docs/17/",
+        "Microsoft Learn. ASP.NET Core MVC Overview & Cookie Authentication in .NET 9. https://learn.microsoft.com/aspnet/core/",
+        "Npgsql Development Team. Npgsql — .NET Access to PostgreSQL Documentation. https://www.npgsql.org/doc/",
+        "OWASP Foundation. SQL Injection Prevention & Password Storage Cheat Sheets. https://cheatsheetseries.owasp.org/",
+        "BCrypt.Net-Next. Secure Password Hashing Library for .NET. https://github.com/BcryptNet/bcrypt.net",
+        "Connolly, T., & Begg, C. Database Systems: A Practical Approach to Design, Implementation, and Management (6th ed.). Pearson.",
+    ]
+    for i, ref in enumerate(refs, start=1):
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        p.paragraph_format.keep_together = True
+        p.paragraph_format.line_spacing = 1.0
+        p.paragraph_format.space_after = Pt(2)
+        pPr = p._p.get_or_add_pPr()
+        ind = pPr.get_or_add_ind()
+        ind.set(qn("w:left"), "426")
+        ind.set(qn("w:hanging"), "142")
+        r = p.add_run(f"[{i}]: {ref}")
+        r.font.name = "Calibri"
+        r.font.size = Pt(9.5)
+        r.font.color.rgb = DARK
+
+    doc.save(OUT_DOCX)
+    print(f"Saved report: {OUT_DOCX}")
+
+
+if __name__ == "__main__":
+    build_report()

@@ -1,0 +1,60 @@
+@model AbonelikSistemi.Web.Models.RegisterViewModel
+@{
+    ViewData["Title"] = "Abone Kaydı";
+}
+
+<div class="auth-page">
+    <div class="auth-card" style="max-width:480px;">
+        <h1 class="auth-title">Abone Kaydı</h1>
+        <p class="auth-sub">Yayın ve kutu paketlerine abone olmak için hesap oluşturun.</p>
+
+        @if (!ViewData.ModelState.IsValid)
+        {
+            <div class="alert alert-error validation-summary-errors">
+                <div asp-validation-summary="All"></div>
+            </div>
+        }
+
+        <form asp-action="Register" method="post" class="form-grid">
+            @Html.AntiForgeryToken()
+
+            <div class="form-row">
+                <div>
+                    <label class="field-label" asp-for="Ad">Ad</label>
+                    <input asp-for="Ad" type="text" required />
+                </div>
+                <div>
+                    <label class="field-label" asp-for="Soyad">Soyad</label>
+                    <input asp-for="Soyad" type="text" required />
+                </div>
+            </div>
+
+            <div>
+                <label class="field-label" asp-for="Eposta">E-posta</label>
+                <input asp-for="Eposta" type="email" required />
+            </div>
+
+            <div>
+                <label class="field-label" asp-for="Telefon">Telefon (İsteğe Bağlı)</label>
+                <input asp-for="Telefon" type="text" placeholder="05XX..." />
+            </div>
+
+            <div class="form-row">
+                <div>
+                    <label class="field-label" asp-for="Sifre">Şifre</label>
+                    <input asp-for="Sifre" type="password" minlength="6" required />
+                </div>
+                <div>
+                    <label class="field-label" asp-for="SifreTekrar">Şifre Tekrar</label>
+                    <input asp-for="SifreTekrar" type="password" minlength="6" required />
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary" style="width:100%; margin-top:4px;">Kayıt Ol</button>
+        </form>
+
+        <div style="margin-top:14px; font-size:13.5px; text-align:center;">
+            Zaten hesabınız var mı? <a asp-action="Login" style="font-weight:600;">Giriş Yap</a>
+        </div>
+    </div>
+</div>

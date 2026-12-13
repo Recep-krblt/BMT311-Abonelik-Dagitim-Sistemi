@@ -1,0 +1,123 @@
+@model List<AbonelikSistemi.Web.Models.Adres>
+@{
+    ViewData["Title"] = "Teslimat Adreslerim (CRUD)";
+    var bolgeler = ViewBag.Bolgeler as List<AbonelikSistemi.Web.Models.Bolge> ?? [];
+    var arama = ViewBag.Arama as string ?? "";
+}
+
+<div class="split-grid">
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Yeni Teslimat Adresi</h2>
+        </div>
+        <form asp-action="AdresEkle" method="post" class="form-grid">
+            @Html.AntiForgeryToken()
+            <div>
+                <label class="field-label" for="bolgeId">Dağıtım Bölgesi</label>
+                <select id="bolgeId" name="bolgeId" required>
+                    @foreach (var b in bolgeler)
+                    {
+                        <option value="@b.BolgeId">@b.Sehir / @b.BolgeAdi (Doluluk: @b.AktifAboneSayisi/@b.MaksKapasite)</option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label class="field-label" for="adresBasligi">Adres Başlığı</label>
+                <input id="adresBasligi" name="adresBasligi" type="text" required maxlength="40" placeholder="Ev, İş, Ofis..." />
+            </div>
+            <div>
+                <label class="field-label" for="acikAdres">Açık Adres</label>
+                <textarea id="acikAdres" name="acikAdres" rows="2" required maxlength="250"></textarea>
+            </div>
+            <div>
+                <label class="field-label" for="postaKodu">Posta Kodu</label>
+                <input id="postaKodu" name="postaKodu" type="text" maxlength="10" />
+            </div>
+            <label style="font-size:13px;">
+                <input type="checkbox" name="varsayilanMi" value="true" /> Varsayılan adres yap
+            </label>
+            <button type="submit" class="btn btn-primary">Adres Ekle</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Kayıtlı Adreslerim (@Model.Count)</h2>
+            <form method="get" class="filter-bar">
+                <input type="text" name="q" value="@arama" placeholder="Başlık, adres veya bölge ara..." />
+                <button type="submit" class="btn btn-secondary btn-sm">Ara</button>
+            </form>
+        </div>
+
+        @if (Model.Count == 0)
+        {
+            <p style="color:var(--ink-muted); margin:0; font-size:13.5px;">Henüz adres eklemediniz.</p>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Başlık</th>
+                            <th>Bölge</th>
+                            <th>Açık Adres</th>
+                            <th>İşlemler</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var a in Model)
+                        {
+                            <tr>
+                                <td>
+                                    <strong>@a.AdresBasligi</strong>
+                                    @if (a.VarsayilanMi)
+                                    {
+                                        <span class="badge badge-aktif" style="margin-left:4px;">Varsayılan</span>
+                                    }
+                                </td>
+                                <td>@a.Sehir / @a.BolgeAdi</td>
+                                <td>
+                                    @a.AcikAdres
+                                    @if (!string.IsNullOrWhiteSpace(a.PostaKodu))
+                                    {
+                                        <span style="color:var(--ink-muted); font-size:12px;">(@a.PostaKodu)</span>
+                                    }
+                                </td>
+                                <td>
+                                    <div style="display:flex; flex-direction:column; gap:6px;">
+                                        <details class="inline-edit">
+                                            <summary>Düzenle</summary>
+                                            <form asp-action="AdresGuncelle" method="post" class="form-grid" style="margin-top:6px; min-width:220px;">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="adresId" value="@a.AdresId" />
+                                                <select name="bolgeId">
+                                                    @foreach (var b in bolgeler)
+                                                    {
+                                                        <option value="@b.BolgeId" selected="@(b.BolgeId == a.BolgeId)">@b.Sehir / @b.BolgeAdi</option>
+                                                    }
+                                                </select>
+                                                <input type="text" name="adresBasligi" value="@a.AdresBasligi" required />
+                                                <input type="text" name="acikAdres" value="@a.AcikAdres" required />
+                                                <input type="text" name="postaKodu" value="@a.PostaKodu" />
+                                                <label style="font-size:12px;">
+                                                    <input type="checkbox" name="varsayilanMi" value="true" checked="@a.VarsayilanMi" /> Varsayılan
+                                                </label>
+                                                <button type="submit" class="btn btn-primary btn-sm">Kaydet</button>
+                                            </form>
+                                        </details>
+                                        <form asp-action="AdresSil" method="post" onsubmit="return confirm('Bu adresi silmek istediğinize emin misiniz?');">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="adresId" value="@a.AdresId" />
+                                            <button type="submit" class="btn btn-outline-danger btn-sm">Sil</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>

@@ -1,0 +1,54 @@
+@model AbonelikSistemi.Web.Models.LoginViewModel
+@inject IWebHostEnvironment Env
+@{
+    ViewData["Title"] = "Giriş Yap";
+}
+
+<div class="auth-page">
+    <div class="auth-card">
+        <h1 class="auth-title">Sisteme Giriş</h1>
+        <p class="auth-sub">Bölgesel Kapasite ve Onay Yönetimli Abonelik &amp; Dağıtım Sistemi</p>
+
+        @if (TempData["Success"] is string ok)
+        {
+            <div class="alert alert-success">@ok</div>
+        }
+
+        @if (!ViewData.ModelState.IsValid)
+        {
+            <div class="alert alert-error validation-summary-errors">
+                <div asp-validation-summary="All"></div>
+            </div>
+        }
+
+        <form asp-action="Login" method="post" class="form-grid">
+            @Html.AntiForgeryToken()
+            <input type="hidden" asp-for="ReturnUrl" />
+
+            <div>
+                <label class="field-label" asp-for="Eposta">E-posta</label>
+                <input asp-for="Eposta" type="email" autocomplete="email" placeholder="ornek@dagitim.local" required />
+            </div>
+
+            <div>
+                <label class="field-label" asp-for="Sifre">Şifre</label>
+                <input asp-for="Sifre" type="password" autocomplete="current-password" placeholder="••••••••" required />
+            </div>
+
+            <button type="submit" class="btn btn-primary" style="width:100%; margin-top:4px;">Giriş Yap</button>
+        </form>
+
+        <div style="margin-top:14px; font-size:13.5px; text-align:center;">
+            Hesabınız yok mu? <a asp-action="Register" style="font-weight:600;">Abone Kaydı Oluştur</a>
+        </div>
+
+        @if (Env.IsDevelopment())
+        {
+            <div class="demo-box">
+                <strong>Geliştirme Test Hesapları:</strong><br />
+                Yönetici: <code>yonetici@dagitim.local</code> / <code>Yonetici123!</code><br />
+                Abone: <code>ayse@ornek.com</code> / <code>Abone123!</code>
+            </div>
+        }
+    </div>
+</div>

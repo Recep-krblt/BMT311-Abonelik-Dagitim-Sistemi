@@ -1,0 +1,59 @@
+@model List<AbonelikSistemi.Web.Models.DagitimKaydi>
+@using AbonelikSistemi.Web.Helpers
+@{
+    ViewData["Title"] = "Teslimat / Dağıtım Takibim";
+    var arama = ViewBag.Arama as string ?? "";
+    var seciliDurum = ViewBag.Durum as string ?? "";
+}
+
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">Gönderilerim (@Model.Count)</h2>
+        <form method="get" class="filter-bar">
+            <input type="text" name="q" value="@arama" placeholder="Paket veya bölge ara..." />
+            <select name="durum">
+                <option value="">Tüm Durumlar</option>
+                @foreach (var d in new[] { "HAZIRLANIYOR", "DAGITIMDA", "TESLIM_EDILDI", "IPTAL" })
+                {
+                    <option value="@d" selected="@(seciliDurum == d)">@d</option>
+                }
+            </select>
+            <button type="submit" class="btn btn-secondary btn-sm">Filtrele</button>
+        </form>
+    </div>
+
+    @if (Model.Count == 0)
+    {
+        <p style="color:var(--ink-muted); margin:0; font-size:13.5px;">Henüz adınıza planlanmış bir dağıtım kaydı bulunmuyor.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Paket</th>
+                        <th>Teslimat Adresi</th>
+                        <th>Dağıtım Tarihi</th>
+                        <th>Durum</th>
+                        <th>Notlar</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var d in Model)
+                    {
+                        <tr>
+                            <td class="tabular">#@d.DagitimId</td>
+                            <td><strong>@d.PaketAdi</strong></td>
+                            <td>@d.BolgeTamAd — @d.AcikAdres</td>
+                            <td class="tabular">@d.DagitimTarihi.ToString("dd.MM.yyyy")</td>
+                            <td><span class="badge @UiHelper.DagitimBadgeClass(d.TeslimDurumu)">@d.TeslimDurumu</span></td>
+                            <td>@(d.Notlar ?? "-")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

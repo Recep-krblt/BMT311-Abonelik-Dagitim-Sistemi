@@ -1,0 +1,76 @@
+@model AbonelikSistemi.Web.Models.AboneDashboardViewModel
+@using AbonelikSistemi.Web.Helpers
+@{
+    ViewData["Title"] = "Abone Özeti";
+    var aktifSayisi = Model.Abonelikler.Count(x => x.Durum == "AKTIF");
+    var bekleyenSayisi = Model.Abonelikler.Count(x => x.Durum == "BEKLEMEDE");
+}
+
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-label">Aktif Aboneliklerim</div>
+        <div class="kpi-value">@aktifSayisi</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Onay Bekleyen Taleplerim</div>
+        <div class="kpi-value">@bekleyenSayisi</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Kayıtlı Adreslerim</div>
+        <div class="kpi-value">@Model.Adresler.Count</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Toplam Teslimat Kaydım</div>
+        <div class="kpi-value">@Model.SonDagitimlar.Count</div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">Hızlı İşlemler</h2>
+    </div>
+    <div style="display:flex; flex-wrap:wrap; gap:10px;">
+        <a asp-action="Paketler" class="btn btn-primary">Yeni Abonelik Talebi Oluştur</a>
+        <a asp-action="Adresler" class="btn btn-secondary">Teslimat Adresi Ekle / Yönet</a>
+        <a asp-action="Dagitimlarim" class="btn btn-secondary">Teslimat Durumlarını Gör</a>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">Son Abonelik Hareketlerim</h2>
+        <a asp-action="Aboneliklerim" class="btn btn-secondary btn-sm">Tümü</a>
+    </div>
+    @if (Model.Abonelikler.Count == 0)
+    {
+        <p style="color:var(--ink-muted); margin:0; font-size:13.5px;">Henüz bir abonelik talebiniz yok. Paket Kataloğu ekranından talep oluşturabilirsiniz.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Paket</th>
+                        <th>Teslimat Bölgesi</th>
+                        <th>Durum</th>
+                        <th>Talep Tarihi</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var a in Model.Abonelikler.Take(5))
+                    {
+                        <tr>
+                            <td class="tabular">#@a.AbonelikId</td>
+                            <td><strong>@a.PaketAdi</strong> (@a.YayinTuru)</td>
+                            <td>@a.Sehir / @a.BolgeAdi</td>
+                            <td><span class="badge @UiHelper.AbonelikBadgeClass(a.Durum)">@a.Durum</span></td>
+                            <td class="tabular">@a.TalepTarihi.ToString("dd.MM.yyyy")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

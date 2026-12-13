@@ -1,0 +1,16 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+
+# Environment & Local Secrets
+.env
+appsettings.Development.json
+appsettings.Local.json
+
+# OS & Logs
+.DS_Store
+Thumbs.db
+*.log
