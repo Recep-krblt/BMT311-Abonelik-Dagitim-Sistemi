@@ -6,7 +6,12 @@ namespace AbonelikSistemi.Web.Repositories;
 
 public sealed class DagitimRepository(DbConnectionFactory db)
 {
-    public async Task<List<DagitimKaydi>> SearchAsync(string? arama = null, string? teslimDurumu = null, int? aboneId = null)
+    public async Task<List<DagitimKaydi>> SearchAsync(
+        string? arama = null,
+        string? teslimDurumu = null,
+        int? aboneId = null,
+        int? limit = null,
+        CancellationToken ct = default)
     {
         const string sql = """
             SELECT d.dagitim_id, d.abonelik_id,
@@ -29,20 +34,20 @@ public sealed class DagitimRepository(DbConnectionFactory db)
                    OR LOWER(yp.paket_adi) LIKE @desen
                    OR LOWER(b.bolge_adi) LIKE @desen
                    OR LOWER(b.sehir) LIKE @desen)
-            ORDER BY d.dagitim_tarihi DESC, d.dagitim_id DESC;
+            ORDER BY d.dagitim_tarihi DESC, d.dagitim_id DESC
+            LIMIT @limit;
             """;
 
-        var term = arama?.Trim().ToLowerInvariant() ?? string.Empty;
-        await using var conn = await db.OpenConnectionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.AddNullableInt("aboneId", aboneId);
         cmd.Parameters.AddWithValue("durum", teslimDurumu?.Trim() ?? string.Empty);
-        cmd.Parameters.AddWithValue("arama", term);
-        cmd.Parameters.AddWithValue("desen", $"%{term}%");
+        cmd.AddSearchFilter(arama);
+        cmd.AddNullableInt("limit", limit);
 
         var list = new List<DagitimKaydi>();
-        await using var reader = await cmd.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
         {
             list.Add(new DagitimKaydi
             {
@@ -52,7 +57,7 @@ public sealed class DagitimRepository(DbConnectionFactory db)
                 PaketAdi = reader.GetString(3),
                 BolgeTamAd = reader.GetString(4),
                 AcikAdres = reader.GetString(5),
-                DagitimTarihi = DateOnly.FromDateTime(reader.GetDateTime(6)),
+                DagitimTarihi = reader.GetFieldValue<DateOnly>(6),
                 TeslimDurumu = reader.GetString(7),
                 Notlar = reader.IsDBNull(8) ? null : reader.GetString(8)
             });
@@ -60,7 +65,7 @@ public sealed class DagitimRepository(DbConnectionFactory db)
         return list;
     }
 
-    public async Task<int> CreateAsync(int abonelikId, DateOnly dagitimTarihi, string teslimDurumu, string? notlar)
+    public async Task<int> CreateAsync(int abonelikId, DateOnly dagitimTarihi, string teslimDurumu, string? notlar, CancellationToken ct = default)
     {
         const string sql = """
             INSERT INTO dagitim_kayitlari (abonelik_id, dagitim_tarihi, teslim_durumu, notlar)
@@ -68,18 +73,18 @@ public sealed class DagitimRepository(DbConnectionFactory db)
             RETURNING dagitim_id;
             """;
 
-        await using var conn = await db.OpenConnectionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("abonelikId", abonelikId);
-        cmd.Parameters.AddWithValue("tarih", dagitimTarihi.ToDateTime(TimeOnly.MinValue));
+        cmd.Parameters.AddWithValue("tarih", dagitimTarihi);
         cmd.Parameters.AddWithValue("durum", teslimDurumu.Trim());
         cmd.AddNullableVarchar("notlar", notlar);
 
-        var id = await cmd.ExecuteScalarAsync();
+        var id = await cmd.ExecuteScalarAsync(ct);
         return Convert.ToInt32(id);
     }
 
-    public async Task UpdateStatusAsync(int dagitimId, string teslimDurumu, string? notlar)
+    public async Task UpdateStatusAsync(int dagitimId, string teslimDurumu, string? notlar, CancellationToken ct = default)
     {
         const string sql = """
             UPDATE dagitim_kayitlari
@@ -88,20 +93,20 @@ public sealed class DagitimRepository(DbConnectionFactory db)
             WHERE dagitim_id = @id;
             """;
 
-        await using var conn = await db.OpenConnectionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("id", dagitimId);
         cmd.Parameters.AddWithValue("durum", teslimDurumu.Trim());
         cmd.AddNullableVarchar("notlar", notlar);
-        await cmd.ExecuteNonQueryAsync();
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 
-    public async Task DeleteAsync(int dagitimId)
+    public async Task DeleteAsync(int dagitimId, CancellationToken ct = default)
     {
         const string sql = "DELETE FROM dagitim_kayitlari WHERE dagitim_id = @id;";
-        await using var conn = await db.OpenConnectionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("id", dagitimId);
-        await cmd.ExecuteNonQueryAsync();
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 }

@@ -20,8 +20,6 @@ BEGIN
             FROM adresler
             WHERE adres_id = NEW.adres_id;
 
-            PERFORM 1 FROM bolgeler WHERE bolge_id = v_yeni_bolge_id FOR UPDATE;
-
             UPDATE bolgeler
             SET aktif_abone_sayisi = aktif_abone_sayisi + 1
             WHERE bolge_id = v_yeni_bolge_id;
@@ -34,26 +32,42 @@ BEGIN
 
     ELSIF TG_OP = 'UPDATE' THEN
         IF (OLD.durum IS DISTINCT FROM NEW.durum) OR (OLD.adres_id IS DISTINCT FROM NEW.adres_id) THEN
+            v_eski_bolge_id := NULL;
+            v_yeni_bolge_id := NULL;
+
             IF OLD.durum = 'AKTIF' THEN
                 SELECT bolge_id INTO v_eski_bolge_id
                 FROM adresler
                 WHERE adres_id = OLD.adres_id;
-
-                UPDATE bolgeler
-                SET aktif_abone_sayisi = aktif_abone_sayisi - 1
-                WHERE bolge_id = v_eski_bolge_id;
             END IF;
 
             IF NEW.durum = 'AKTIF' THEN
                 SELECT bolge_id INTO v_yeni_bolge_id
                 FROM adresler
                 WHERE adres_id = NEW.adres_id;
+            END IF;
 
-                PERFORM 1 FROM bolgeler WHERE bolge_id = v_yeni_bolge_id FOR UPDATE;
+            IF NOT (OLD.durum = 'AKTIF' AND NEW.durum = 'AKTIF' AND v_eski_bolge_id = v_yeni_bolge_id) THEN
+                IF v_eski_bolge_id IS NOT NULL AND v_yeni_bolge_id IS NOT NULL AND v_eski_bolge_id <> v_yeni_bolge_id THEN
+                    -- Deadlock önlemek için iki bölge satırını artan ID sırasıyla kilitle
+                    PERFORM 1
+                    FROM bolgeler
+                    WHERE bolge_id IN (v_eski_bolge_id, v_yeni_bolge_id)
+                    ORDER BY bolge_id
+                    FOR UPDATE;
+                END IF;
 
-                UPDATE bolgeler
-                SET aktif_abone_sayisi = aktif_abone_sayisi + 1
-                WHERE bolge_id = v_yeni_bolge_id;
+                IF v_eski_bolge_id IS NOT NULL THEN
+                    UPDATE bolgeler
+                    SET aktif_abone_sayisi = aktif_abone_sayisi - 1
+                    WHERE bolge_id = v_eski_bolge_id;
+                END IF;
+
+                IF v_yeni_bolge_id IS NOT NULL THEN
+                    UPDATE bolgeler
+                    SET aktif_abone_sayisi = aktif_abone_sayisi + 1
+                    WHERE bolge_id = v_yeni_bolge_id;
+                END IF;
             END IF;
         END IF;
 
@@ -85,6 +99,7 @@ BEGIN
 END;
 $$;
 
+DROP TRIGGER IF EXISTS trg_abonelik_durum_ve_log ON abonelikler;
 CREATE TRIGGER trg_abonelik_durum_ve_log
 AFTER INSERT OR UPDATE OR DELETE ON abonelikler
 FOR EACH ROW
@@ -140,6 +155,7 @@ BEGIN
 END;
 $$;
 
+DROP TRIGGER IF EXISTS trg_adres_bolge_koruma ON adresler;
 CREATE TRIGGER trg_adres_bolge_koruma
 BEFORE UPDATE OF bolge_id ON adresler
 FOR EACH ROW
@@ -167,6 +183,7 @@ BEGIN
 END;
 $$;
 
+DROP TRIGGER IF EXISTS trg_dagitim_abonelik_kontrol ON dagitim_kayitlari;
 CREATE TRIGGER trg_dagitim_abonelik_kontrol
 BEFORE INSERT ON dagitim_kayitlari
 FOR EACH ROW
@@ -179,6 +196,7 @@ CREATE OR REPLACE PROCEDURE sp_abonelik_talep_olustur(
     p_paket_id     INT
 )
 LANGUAGE plpgsql
+SET search_path = public
 AS $$
 DECLARE
     v_kullanici_aktif BOOLEAN;
@@ -222,6 +240,7 @@ CREATE OR REPLACE PROCEDURE sp_abonelik_onayla(
     p_red_nedeni  VARCHAR DEFAULT NULL
 )
 LANGUAGE plpgsql
+SET search_path = public
 AS $$
 DECLARE
     v_rol_adi        VARCHAR(20);
@@ -249,7 +268,7 @@ BEGIN
     JOIN adresler a ON a.adres_id = ab.adres_id
     JOIN bolgeler b ON b.bolge_id = a.bolge_id
     WHERE ab.abonelik_id = p_abonelik_id
-    FOR UPDATE OF ab, b;
+    FOR UPDATE OF ab, a, b;
 
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Abonelik kaydı bulunamadı (abonelik_id=%).', p_abonelik_id;
@@ -288,6 +307,7 @@ CREATE OR REPLACE PROCEDURE sp_abonelik_iptal(
     p_isteyen_id  INT
 )
 LANGUAGE plpgsql
+SET search_path = public
 AS $$
 DECLARE
     v_rol_adi   VARCHAR(20);
@@ -331,14 +351,33 @@ $$;
 -- 7. STORED PROCEDURE: Süresi Dolan Aktif Abonelikleri Kapatma
 CREATE OR REPLACE PROCEDURE sp_suresi_dolanlari_guncelle()
 LANGUAGE plpgsql
+SET search_path = public
 AS $$
+DECLARE
+    v_ids INT[];
+    v_id  INT;
 BEGIN
-    UPDATE abonelikler
-    SET durum = 'SURESI_DOLDU'
-    WHERE durum = 'AKTIF'
-      AND bitis_tarihi < CURRENT_DATE;
+    -- Tüm hedeflenen abonelik satırlarını (SPI 50-satır cursor sınırı olmadan) bolgeler kilitlerinden önce kilitle
+    SELECT COALESCE(array_agg(t.abonelik_id), '{}')
+    INTO v_ids
+    FROM (
+        SELECT ab.abonelik_id
+        FROM abonelikler ab
+        JOIN adresler a ON a.adres_id = ab.adres_id
+        WHERE ab.durum = 'AKTIF'
+          AND ab.bitis_tarihi < CURRENT_DATE
+        ORDER BY a.bolge_id, ab.abonelik_id
+        FOR UPDATE OF ab
+    ) t;
+
+    FOREACH v_id IN ARRAY v_ids
+    LOOP
+        UPDATE abonelikler
+        SET durum = 'SURESI_DOLDU'
+        WHERE abonelik_id = v_id;
+    END LOOP;
 END;
 $$;
 
--- Log tablosuna doğrudan yazma/silme yetkisini kapat (yalnızca Trigger yazar)
-REVOKE INSERT, UPDATE, DELETE ON abonelik_loglari FROM PUBLIC;
+-- Log tablosuna doğrudan erişim yetkilerini kapat (yalnızca Trigger yazar)
+REVOKE ALL ON abonelik_loglari FROM PUBLIC;

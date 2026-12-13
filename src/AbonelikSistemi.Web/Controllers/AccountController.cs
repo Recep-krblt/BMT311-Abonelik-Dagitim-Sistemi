@@ -5,6 +5,7 @@ using AbonelikSistemi.Web.Repositories;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Npgsql;
 
 namespace AbonelikSistemi.Web.Controllers;
@@ -24,6 +25,7 @@ public sealed class AccountController(KullaniciRepository kullaniciRepo) : Contr
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [EnableRateLimiting("auth")]
     public async Task<IActionResult> Login(LoginViewModel model)
     {
         if (!ModelState.IsValid)
@@ -33,7 +35,7 @@ public sealed class AccountController(KullaniciRepository kullaniciRepo) : Contr
 
         try
         {
-            var user = await kullaniciRepo.ValidateLoginAsync(model.Eposta, model.Sifre);
+            var user = await kullaniciRepo.ValidateLoginAsync(model.Eposta, model.Sifre, HttpContext.RequestAborted);
             if (user is null)
             {
                 ModelState.AddModelError(string.Empty, "E-posta veya şifre hatalı, ya da hesabınız pasif durumda.");
@@ -69,6 +71,7 @@ public sealed class AccountController(KullaniciRepository kullaniciRepo) : Contr
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [EnableRateLimiting("auth")]
     public async Task<IActionResult> Register(RegisterViewModel model)
     {
         if (!ModelState.IsValid)
@@ -78,18 +81,11 @@ public sealed class AccountController(KullaniciRepository kullaniciRepo) : Contr
 
         try
         {
-            var newId = await kullaniciRepo.RegisterAboneAsync(
-                model.Ad, model.Soyad, model.Eposta, model.Sifre, model.Telefon);
-            var user = await kullaniciRepo.GetByIdAsync(newId);
-            if (user is not null)
-            {
-                await SignInUserAsync(user);
-                TempData["Success"] = "Kaydınız başarıyla oluşturuldu. Şimdi adres ekleyip abonelik talebi açabilirsiniz.";
-                return RedirectToAction("Index", "Abone");
-            }
-
-            TempData["Success"] = "Kaydınız oluşturuldu. Giriş yapabilirsiniz.";
-            return RedirectToAction(nameof(Login));
+            var user = await kullaniciRepo.RegisterAboneAsync(
+                model.Ad, model.Soyad, model.Eposta, model.Sifre, model.Telefon, HttpContext.RequestAborted);
+            await SignInUserAsync(user);
+            TempData["Success"] = "Kaydınız başarıyla oluşturuldu. Şimdi adres ekleyip abonelik talebi açabilirsiniz.";
+            return RedirectToAction("Index", "Abone");
         }
         catch (PostgresException ex)
         {

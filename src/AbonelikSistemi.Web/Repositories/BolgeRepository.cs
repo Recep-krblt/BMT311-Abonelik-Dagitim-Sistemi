@@ -6,7 +6,7 @@ namespace AbonelikSistemi.Web.Repositories;
 
 public sealed class BolgeRepository(DbConnectionFactory db)
 {
-    public async Task<List<Bolge>> SearchAsync(string? arama = null)
+    public async Task<List<Bolge>> SearchAsync(string? arama = null, CancellationToken ct = default)
     {
         const string sql = """
             SELECT bolge_id, bolge_adi, sehir, maks_kapasite, aktif_abone_sayisi
@@ -15,22 +15,20 @@ public sealed class BolgeRepository(DbConnectionFactory db)
             ORDER BY sehir, bolge_adi;
             """;
 
-        var term = arama?.Trim().ToLowerInvariant() ?? string.Empty;
-        await using var conn = await db.OpenConnectionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
-        cmd.Parameters.AddWithValue("arama", term);
-        cmd.Parameters.AddWithValue("desen", $"%{term}%");
+        cmd.AddSearchFilter(arama);
 
         var list = new List<Bolge>();
-        await using var reader = await cmd.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
         {
             list.Add(MapBolge(reader));
         }
         return list;
     }
 
-    public async Task<Bolge?> GetByIdAsync(int id)
+    public async Task<Bolge?> GetByIdAsync(int id, CancellationToken ct = default)
     {
         const string sql = """
             SELECT bolge_id, bolge_adi, sehir, maks_kapasite, aktif_abone_sayisi
@@ -38,15 +36,15 @@ public sealed class BolgeRepository(DbConnectionFactory db)
             WHERE bolge_id = @id;
             """;
 
-        await using var conn = await db.OpenConnectionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("id", id);
 
-        await using var reader = await cmd.ExecuteReaderAsync();
-        return await reader.ReadAsync() ? MapBolge(reader) : null;
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct) ? MapBolge(reader) : null;
     }
 
-    public async Task<int> CreateAsync(string bolgeAdi, string sehir, int maksKapasite)
+    public async Task<int> CreateAsync(string bolgeAdi, string sehir, int maksKapasite, CancellationToken ct = default)
     {
         const string sql = """
             INSERT INTO bolgeler (bolge_adi, sehir, maks_kapasite)
@@ -54,17 +52,17 @@ public sealed class BolgeRepository(DbConnectionFactory db)
             RETURNING bolge_id;
             """;
 
-        await using var conn = await db.OpenConnectionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("bolgeAdi", bolgeAdi.Trim());
         cmd.Parameters.AddWithValue("sehir", sehir.Trim());
         cmd.Parameters.AddWithValue("maksKapasite", maksKapasite);
 
-        var id = await cmd.ExecuteScalarAsync();
+        var id = await cmd.ExecuteScalarAsync(ct);
         return Convert.ToInt32(id);
     }
 
-    public async Task UpdateAsync(int bolgeId, string bolgeAdi, string sehir, int maksKapasite)
+    public async Task UpdateAsync(int bolgeId, string bolgeAdi, string sehir, int maksKapasite, CancellationToken ct = default)
     {
         const string sql = """
             UPDATE bolgeler
@@ -74,23 +72,23 @@ public sealed class BolgeRepository(DbConnectionFactory db)
             WHERE bolge_id = @id;
             """;
 
-        await using var conn = await db.OpenConnectionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("id", bolgeId);
         cmd.Parameters.AddWithValue("bolgeAdi", bolgeAdi.Trim());
         cmd.Parameters.AddWithValue("sehir", sehir.Trim());
         cmd.Parameters.AddWithValue("maksKapasite", maksKapasite);
 
-        await cmd.ExecuteNonQueryAsync();
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 
-    public async Task DeleteAsync(int bolgeId)
+    public async Task DeleteAsync(int bolgeId, CancellationToken ct = default)
     {
         const string sql = "DELETE FROM bolgeler WHERE bolge_id = @id;";
-        await using var conn = await db.OpenConnectionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("id", bolgeId);
-        await cmd.ExecuteNonQueryAsync();
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 
     private static Bolge MapBolge(NpgsqlDataReader r) => new()

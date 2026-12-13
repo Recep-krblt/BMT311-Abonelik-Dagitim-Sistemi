@@ -6,7 +6,7 @@ namespace AbonelikSistemi.Web.Repositories;
 
 public sealed class RaporRepository(DbConnectionFactory db)
 {
-    public async Task<SistemOzet> GetSistemOzetAsync()
+    public async Task<SistemOzet> GetSistemOzetAsync(CancellationToken ct = default)
     {
         const string sql = """
             SELECT
@@ -18,10 +18,10 @@ public sealed class RaporRepository(DbConnectionFactory db)
                 (SELECT COUNT(*) FROM dagitim_kayitlari);
             """;
 
-        await using var conn = await db.OpenConnectionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
-        await using var reader = await cmd.ExecuteReaderAsync();
-        if (!await reader.ReadAsync()) return new SistemOzet();
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct)) return new SistemOzet();
 
         return new SistemOzet
         {
@@ -34,24 +34,22 @@ public sealed class RaporRepository(DbConnectionFactory db)
         };
     }
 
-    public async Task<List<Bolge>> GetBolgeDolulukRaporuAsync(string? sehirFilter = null)
+    public async Task<List<Bolge>> GetBolgeDolulukRaporuAsync(string? sehirFilter = null, CancellationToken ct = default)
     {
         const string sql = """
             SELECT bolge_id, bolge_adi, sehir, maks_kapasite, aktif_abone_sayisi
             FROM vw_bolge_doluluk_raporu
-            WHERE (@sehir = '' OR LOWER(sehir) LIKE @desen OR LOWER(bolge_adi) LIKE @desen)
+            WHERE (@arama = '' OR LOWER(sehir) LIKE @desen OR LOWER(bolge_adi) LIKE @desen)
             ORDER BY doluluk_yuzdesi DESC, sehir, bolge_adi;
             """;
 
-        var term = sehirFilter?.Trim().ToLowerInvariant() ?? string.Empty;
-        await using var conn = await db.OpenConnectionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
-        cmd.Parameters.AddWithValue("sehir", term);
-        cmd.Parameters.AddWithValue("desen", $"%{term}%");
+        cmd.AddSearchFilter(sehirFilter);
 
         var list = new List<Bolge>();
-        await using var reader = await cmd.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
         {
             list.Add(new Bolge
             {
@@ -65,7 +63,7 @@ public sealed class RaporRepository(DbConnectionFactory db)
         return list;
     }
 
-    public async Task<List<PaketBolgeDagilimItem>> GetPaketBolgeDagilimRaporuAsync(string? arama = null)
+    public async Task<List<PaketBolgeDagilimItem>> GetPaketBolgeDagilimRaporuAsync(string? arama = null, CancellationToken ct = default)
     {
         const string sql = """
             SELECT bolge_id, sehir, bolge_adi, paket_id, paket_adi, yayin_turu, dagitim_periyodu,
@@ -75,15 +73,13 @@ public sealed class RaporRepository(DbConnectionFactory db)
             ORDER BY sehir, bolge_adi, aktif_adet DESC;
             """;
 
-        var term = arama?.Trim().ToLowerInvariant() ?? string.Empty;
-        await using var conn = await db.OpenConnectionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
-        cmd.Parameters.AddWithValue("arama", term);
-        cmd.Parameters.AddWithValue("desen", $"%{term}%");
+        cmd.AddSearchFilter(arama);
 
         var list = new List<PaketBolgeDagilimItem>();
-        await using var reader = await cmd.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
         {
             list.Add(new PaketBolgeDagilimItem
             {
@@ -101,7 +97,7 @@ public sealed class RaporRepository(DbConnectionFactory db)
         return list;
     }
 
-    public async Task<List<AbonelikLog>> GetAbonelikLoglariAsync(int? abonelikId = null, string? islemTipi = null)
+    public async Task<List<AbonelikLog>> GetAbonelikLoglariAsync(int? abonelikId = null, string? islemTipi = null, CancellationToken ct = default)
     {
         const string sql = """
             SELECT log_id, abonelik_id, islem_tipi, eski_durum, yeni_durum, log_zamani
@@ -112,14 +108,14 @@ public sealed class RaporRepository(DbConnectionFactory db)
             LIMIT 200;
             """;
 
-        await using var conn = await db.OpenConnectionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.AddNullableInt("abonelikId", abonelikId);
         cmd.Parameters.AddWithValue("tip", islemTipi?.Trim() ?? string.Empty);
 
         var list = new List<AbonelikLog>();
-        await using var reader = await cmd.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
         {
             list.Add(new AbonelikLog
             {

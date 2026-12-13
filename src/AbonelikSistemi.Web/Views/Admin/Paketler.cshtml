@@ -1,4 +1,5 @@
 @model List<AbonelikSistemi.Web.Models.YayinPaket>
+@using AbonelikSistemi.Web.Helpers
 @{
     ViewData["Title"] = "Yayın & Kutu Paketleri (CRUD)";
     var arama = ViewBag.Arama as string ?? "";
@@ -21,17 +22,17 @@
                 <div>
                     <label class="field-label" for="yayinTuru">Yayın Türü</label>
                     <select id="yayinTuru" name="yayinTuru">
-                        <option value="GAZETE">GAZETE</option>
-                        <option value="DERGI">DERGI</option>
-                        <option value="KUTU">KUTU</option>
+                        <option value="GAZETE">@UiHelper.TurMetni("GAZETE")</option>
+                        <option value="DERGI">@UiHelper.TurMetni("DERGI")</option>
+                        <option value="KUTU">@UiHelper.TurMetni("KUTU")</option>
                     </select>
                 </div>
                 <div>
                     <label class="field-label" for="dagitimPeriyodu">Periyot</label>
                     <select id="dagitimPeriyodu" name="dagitimPeriyodu">
-                        <option value="GUNLUK">GUNLUK</option>
-                        <option value="HAFTALIK">HAFTALIK</option>
-                        <option value="AYLIK" selected>AYLIK</option>
+                        <option value="GUNLUK">@UiHelper.PeriyotMetni("GUNLUK")</option>
+                        <option value="HAFTALIK">@UiHelper.PeriyotMetni("HAFTALIK")</option>
+                        <option value="AYLIK" selected>@UiHelper.PeriyotMetni("AYLIK")</option>
                     </select>
                 </div>
             </div>
@@ -57,87 +58,98 @@
         <div class="card-header">
             <h2 class="card-title">Paket Listesi (@Model.Count)</h2>
             <form method="get" class="filter-bar">
-                <input type="text" name="q" value="@arama" placeholder="Paket adı/açıklama..." />
-                <select name="tur">
+                <input type="text" name="q" value="@arama" aria-label="Paket adı veya açıklama ara" placeholder="Paket adı/açıklama..." />
+                <select name="tur" aria-label="Yayın türü filtresi">
                     <option value="">Tüm Türler</option>
-                    <option value="GAZETE" selected="@(tur == "GAZETE")">GAZETE</option>
-                    <option value="DERGI" selected="@(tur == "DERGI")">DERGI</option>
-                    <option value="KUTU" selected="@(tur == "KUTU")">KUTU</option>
+                    <option value="GAZETE" selected="@(tur == "GAZETE")">@UiHelper.TurMetni("GAZETE")</option>
+                    <option value="DERGI" selected="@(tur == "DERGI")">@UiHelper.TurMetni("DERGI")</option>
+                    <option value="KUTU" selected="@(tur == "KUTU")">@UiHelper.TurMetni("KUTU")</option>
                 </select>
-                <select name="periyot">
+                <select name="periyot" aria-label="Dağıtım periyodu filtresi">
                     <option value="">Tüm Periyotlar</option>
-                    <option value="GUNLUK" selected="@(periyot == "GUNLUK")">GUNLUK</option>
-                    <option value="HAFTALIK" selected="@(periyot == "HAFTALIK")">HAFTALIK</option>
-                    <option value="AYLIK" selected="@(periyot == "AYLIK")">AYLIK</option>
+                    <option value="GUNLUK" selected="@(periyot == "GUNLUK")">@UiHelper.PeriyotMetni("GUNLUK")</option>
+                    <option value="HAFTALIK" selected="@(periyot == "HAFTALIK")">@UiHelper.PeriyotMetni("HAFTALIK")</option>
+                    <option value="AYLIK" selected="@(periyot == "AYLIK")">@UiHelper.PeriyotMetni("AYLIK")</option>
                 </select>
                 <button type="submit" class="btn btn-secondary btn-sm">Ara</button>
+                @if (!string.IsNullOrWhiteSpace(arama) || !string.IsNullOrWhiteSpace(tur) || !string.IsNullOrWhiteSpace(periyot))
+                {
+                    <a asp-action="Paketler" class="btn btn-secondary btn-sm">Temizle</a>
+                }
             </form>
         </div>
 
-        <div class="table-wrap">
-            <table>
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>Paket</th>
-                        <th>Tür / Periyot</th>
-                        <th>Süre / Ücret</th>
-                        <th>Durum</th>
-                        <th>İşlemler</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var p in Model)
-                    {
+        @if (Model.Count == 0)
+        {
+            <p class="empty-state">Eşleşen paket bulunamadı.</p>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table>
+                    <thead>
                         <tr>
-                            <td class="tabular">@p.PaketId</td>
-                            <td>
-                                <strong>@p.PaketAdi</strong><br />
-                                <span style="font-size:12px; color:var(--ink-muted);">@p.Aciklama</span>
-                            </td>
-                            <td>@p.YayinTuru / @p.DagitimPeriyodu</td>
-                            <td class="tabular">@p.AbonelikSuresiGun gün · @p.Ucret.ToString("N2") ₺</td>
-                            <td>
-                                <span class="badge @(p.AktifMi ? "badge-aktif" : "badge-muted")">@(p.AktifMi ? "Aktif" : "Pasif")</span>
-                            </td>
-                            <td>
-                                <div style="display:flex; flex-direction:column; gap:6px;">
-                                    <details class="inline-edit">
-                                        <summary>Düzenle</summary>
-                                        <form asp-action="PaketGuncelle" method="post" class="form-grid" style="margin-top:6px; min-width:240px;">
+                            <th>ID</th>
+                            <th>Paket</th>
+                            <th>Tür / Periyot</th>
+                            <th>Süre / Ücret</th>
+                            <th>Durum</th>
+                            <th>İşlemler</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var p in Model)
+                        {
+                            <tr>
+                                <td class="tabular">@p.PaketId</td>
+                                <td>
+                                    <strong>@p.PaketAdi</strong><br />
+                                    <span style="font-size:12px; color:var(--ink-muted);">@p.Aciklama</span>
+                                </td>
+                                <td>@UiHelper.TurMetni(p.YayinTuru) / @UiHelper.PeriyotMetni(p.DagitimPeriyodu)</td>
+                                <td class="tabular">@p.AbonelikSuresiGun gün · @p.Ucret.ToString("N2") ₺</td>
+                                <td>
+                                    <span class="badge @(p.AktifMi ? "badge-aktif" : "badge-muted")">@(p.AktifMi ? "Aktif" : "Pasif")</span>
+                                </td>
+                                <td>
+                                    <div style="display:flex; flex-direction:column; gap:6px;">
+                                        <details class="inline-edit">
+                                            <summary>Düzenle</summary>
+                                            <form asp-action="PaketGuncelle" method="post" class="form-grid inline-edit-form">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="paketId" value="@p.PaketId" />
+                                                <input type="text" name="paketAdi" value="@p.PaketAdi" aria-label="Paket adı" required />
+                                                <select name="yayinTuru" aria-label="Yayın türü">
+                                                    <option value="GAZETE" selected="@(p.YayinTuru == "GAZETE")">@UiHelper.TurMetni("GAZETE")</option>
+                                                    <option value="DERGI" selected="@(p.YayinTuru == "DERGI")">@UiHelper.TurMetni("DERGI")</option>
+                                                    <option value="KUTU" selected="@(p.YayinTuru == "KUTU")">@UiHelper.TurMetni("KUTU")</option>
+                                                </select>
+                                                <select name="dagitimPeriyodu" aria-label="Dağıtım periyodu">
+                                                    <option value="GUNLUK" selected="@(p.DagitimPeriyodu == "GUNLUK")">@UiHelper.PeriyotMetni("GUNLUK")</option>
+                                                    <option value="HAFTALIK" selected="@(p.DagitimPeriyodu == "HAFTALIK")">@UiHelper.PeriyotMetni("HAFTALIK")</option>
+                                                    <option value="AYLIK" selected="@(p.DagitimPeriyodu == "AYLIK")">@UiHelper.PeriyotMetni("AYLIK")</option>
+                                                </select>
+                                                <input type="number" name="abonelikSuresiGun" value="@p.AbonelikSuresiGun" aria-label="Abonelik süresi (gün)" min="1" required />
+                                                <input type="number" name="ucret" value="@p.Ucret.ToString(System.Globalization.CultureInfo.InvariantCulture)" aria-label="Ücret" step="0.01" min="0" required />
+                                                <input type="text" name="aciklama" value="@p.Aciklama" aria-label="Açıklama" />
+                                                <label style="font-size:12px;">
+                                                    <input type="checkbox" name="aktifMi" value="true" checked="@p.AktifMi" /> Aktif
+                                                </label>
+                                                <button type="submit" class="btn btn-primary btn-sm">Kaydet</button>
+                                            </form>
+                                        </details>
+                                        <form asp-action="PaketSil" method="post" data-confirm="Bu paketi silmek istediğinize emin misiniz?">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="paketId" value="@p.PaketId" />
-                                            <input type="text" name="paketAdi" value="@p.PaketAdi" required />
-                                            <select name="yayinTuru">
-                                                <option value="GAZETE" selected="@(p.YayinTuru == "GAZETE")">GAZETE</option>
-                                                <option value="DERGI" selected="@(p.YayinTuru == "DERGI")">DERGI</option>
-                                                <option value="KUTU" selected="@(p.YayinTuru == "KUTU")">KUTU</option>
-                                            </select>
-                                            <select name="dagitimPeriyodu">
-                                                <option value="GUNLUK" selected="@(p.DagitimPeriyodu == "GUNLUK")">GUNLUK</option>
-                                                <option value="HAFTALIK" selected="@(p.DagitimPeriyodu == "HAFTALIK")">HAFTALIK</option>
-                                                <option value="AYLIK" selected="@(p.DagitimPeriyodu == "AYLIK")">AYLIK</option>
-                                            </select>
-                                            <input type="number" name="abonelikSuresiGun" value="@p.AbonelikSuresiGun" min="1" required />
-                                            <input type="number" name="ucret" value="@p.Ucret.ToString(System.Globalization.CultureInfo.InvariantCulture)" step="0.01" min="0" required />
-                                            <input type="text" name="aciklama" value="@p.Aciklama" />
-                                            <label style="font-size:12px;">
-                                                <input type="checkbox" name="aktifMi" value="true" checked="@p.AktifMi" /> Aktif
-                                            </label>
-                                            <button type="submit" class="btn btn-primary btn-sm">Kaydet</button>
+                                            <button type="submit" class="btn btn-outline-danger btn-sm">Sil</button>
                                         </form>
-                                    </details>
-                                    <form asp-action="PaketSil" method="post" onsubmit="return confirm('Bu paketi silmek istediğinize emin misiniz?');">
-                                        @Html.AntiForgeryToken()
-                                        <input type="hidden" name="paketId" value="@p.PaketId" />
-                                        <button type="submit" class="btn btn-outline-danger btn-sm">Sil</button>
-                                    </form>
-                                </div>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
     </div>
 </div>

@@ -6,7 +6,7 @@ namespace AbonelikSistemi.Web.Repositories;
 
 public sealed class AdresRepository(DbConnectionFactory db)
 {
-    public async Task<List<Adres>> SearchAsync(int? kullaniciId = null, string? arama = null)
+    public async Task<List<Adres>> SearchAsync(int? kullaniciId = null, string? arama = null, CancellationToken ct = default)
     {
         const string sql = """
             SELECT a.adres_id, a.kullanici_id, k.ad || ' ' || k.soyad AS kullanici_ad,
@@ -24,23 +24,21 @@ public sealed class AdresRepository(DbConnectionFactory db)
             ORDER BY a.varsayilan_mi DESC, a.adres_id DESC;
             """;
 
-        var term = arama?.Trim().ToLowerInvariant() ?? string.Empty;
-        await using var conn = await db.OpenConnectionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.AddNullableInt("kullaniciId", kullaniciId);
-        cmd.Parameters.AddWithValue("arama", term);
-        cmd.Parameters.AddWithValue("desen", $"%{term}%");
+        cmd.AddSearchFilter(arama);
 
         var list = new List<Adres>();
-        await using var reader = await cmd.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
         {
             list.Add(MapAdres(reader));
         }
         return list;
     }
 
-    public async Task<Adres?> GetByIdAsync(int adresId, int? ownerKullaniciId = null)
+    public async Task<Adres?> GetByIdAsync(int adresId, int? ownerKullaniciId = null, CancellationToken ct = default)
     {
         const string sql = """
             SELECT a.adres_id, a.kullanici_id, k.ad || ' ' || k.soyad AS kullanici_ad,
@@ -53,26 +51,26 @@ public sealed class AdresRepository(DbConnectionFactory db)
               AND (@ownerId IS NULL OR a.kullanici_id = @ownerId);
             """;
 
-        await using var conn = await db.OpenConnectionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("id", adresId);
         cmd.AddNullableInt("ownerId", ownerKullaniciId);
 
-        await using var reader = await cmd.ExecuteReaderAsync();
-        return await reader.ReadAsync() ? MapAdres(reader) : null;
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct) ? MapAdres(reader) : null;
     }
 
-    public async Task<int> CreateAsync(int kullaniciId, int bolgeId, string adresBasligi, string acikAdres, string? postaKodu, bool varsayilanMi)
+    public async Task<int> CreateAsync(int kullaniciId, int bolgeId, string adresBasligi, string acikAdres, string? postaKodu, bool varsayilanMi, CancellationToken ct = default)
     {
-        await using var conn = await db.OpenConnectionAsync();
-        await using var tx = await conn.BeginTransactionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
 
         if (varsayilanMi)
         {
             const string clearSql = "UPDATE adresler SET varsayilan_mi = FALSE WHERE kullanici_id = @uid AND varsayilan_mi = TRUE;";
             await using var clearCmd = new NpgsqlCommand(clearSql, conn, tx);
             clearCmd.Parameters.AddWithValue("uid", kullaniciId);
-            await clearCmd.ExecuteNonQueryAsync();
+            await clearCmd.ExecuteNonQueryAsync(ct);
         }
 
         const string insertSql = """
@@ -88,20 +86,20 @@ public sealed class AdresRepository(DbConnectionFactory db)
         cmd.AddNullableVarchar("postaKodu", postaKodu);
         cmd.Parameters.AddWithValue("varsayilan", varsayilanMi);
 
-        var id = await cmd.ExecuteScalarAsync();
-        await tx.CommitAsync();
+        var id = await cmd.ExecuteScalarAsync(ct);
+        await tx.CommitAsync(ct);
         return Convert.ToInt32(id);
     }
 
-    public async Task<bool> UpdateAsync(int adresId, int? ownerKullaniciId, int bolgeId, string adresBasligi, string acikAdres, string? postaKodu, bool varsayilanMi)
+    public async Task<bool> UpdateAsync(int adresId, int? ownerKullaniciId, int bolgeId, string adresBasligi, string acikAdres, string? postaKodu, bool varsayilanMi, CancellationToken ct = default)
     {
-        await using var conn = await db.OpenConnectionAsync();
-        await using var tx = await conn.BeginTransactionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
 
         const string ownerSql = "SELECT kullanici_id FROM adresler WHERE adres_id = @id FOR UPDATE;";
         await using var ownerCmd = new NpgsqlCommand(ownerSql, conn, tx);
         ownerCmd.Parameters.AddWithValue("id", adresId);
-        var ownerObj = await ownerCmd.ExecuteScalarAsync();
+        var ownerObj = await ownerCmd.ExecuteScalarAsync(ct);
         if (ownerObj is null) return false;
 
         var actualOwnerId = Convert.ToInt32(ownerObj);
@@ -116,7 +114,7 @@ public sealed class AdresRepository(DbConnectionFactory db)
             await using var clearCmd = new NpgsqlCommand(clearSql, conn, tx);
             clearCmd.Parameters.AddWithValue("uid", actualOwnerId);
             clearCmd.Parameters.AddWithValue("id", adresId);
-            await clearCmd.ExecuteNonQueryAsync();
+            await clearCmd.ExecuteNonQueryAsync(ct);
         }
 
         const string updateSql = """
@@ -136,12 +134,12 @@ public sealed class AdresRepository(DbConnectionFactory db)
         cmd.AddNullableVarchar("postaKodu", postaKodu);
         cmd.Parameters.AddWithValue("varsayilan", varsayilanMi);
 
-        await cmd.ExecuteNonQueryAsync();
-        await tx.CommitAsync();
+        await cmd.ExecuteNonQueryAsync(ct);
+        await tx.CommitAsync(ct);
         return true;
     }
 
-    public async Task<bool> DeleteAsync(int adresId, int? ownerKullaniciId = null)
+    public async Task<bool> DeleteAsync(int adresId, int? ownerKullaniciId = null, CancellationToken ct = default)
     {
         const string sql = """
             DELETE FROM adresler
@@ -149,11 +147,11 @@ public sealed class AdresRepository(DbConnectionFactory db)
               AND (@ownerId IS NULL OR kullanici_id = @ownerId);
             """;
 
-        await using var conn = await db.OpenConnectionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("id", adresId);
         cmd.AddNullableInt("ownerId", ownerKullaniciId);
-        return await cmd.ExecuteNonQueryAsync() > 0;
+        return await cmd.ExecuteNonQueryAsync(ct) > 0;
     }
 
     private static Adres MapAdres(NpgsqlDataReader r) => new()

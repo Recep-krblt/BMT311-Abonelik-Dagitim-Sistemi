@@ -15,9 +15,16 @@
             <div>
                 <label class="field-label" for="bolgeId">Dağıtım Bölgesi</label>
                 <select id="bolgeId" name="bolgeId" required>
-                    @foreach (var b in bolgeler)
+                    @if (bolgeler.Count == 0)
                     {
-                        <option value="@b.BolgeId">@b.Sehir / @b.BolgeAdi (Doluluk: @b.AktifAboneSayisi/@b.MaksKapasite)</option>
+                        <option value="" disabled selected>Tanımlı dağıtım bölgesi bulunmuyor</option>
+                    }
+                    else
+                    {
+                        @foreach (var b in bolgeler)
+                        {
+                            <option value="@b.BolgeId">@b.Sehir / @b.BolgeAdi (Doluluk: @b.AktifAboneSayisi/@b.MaksKapasite)</option>
+                        }
                     }
                 </select>
             </div>
@@ -36,7 +43,7 @@
             <label style="font-size:13px;">
                 <input type="checkbox" name="varsayilanMi" value="true" /> Varsayılan adres yap
             </label>
-            <button type="submit" class="btn btn-primary">Adres Ekle</button>
+            <button type="submit" class="btn btn-primary" disabled="@(bolgeler.Count == 0)">Adres Ekle</button>
         </form>
     </div>
 
@@ -44,8 +51,12 @@
         <div class="card-header">
             <h2 class="card-title">Kayıtlı Adreslerim (@Model.Count)</h2>
             <form method="get" class="filter-bar">
-                <input type="text" name="q" value="@arama" placeholder="Başlık, adres veya bölge ara..." />
+                <input type="text" name="q" value="@arama" aria-label="Başlık, adres veya bölge ara" placeholder="Başlık, adres veya bölge ara..." />
                 <button type="submit" class="btn btn-secondary btn-sm">Ara</button>
+                @if (!string.IsNullOrWhiteSpace(arama))
+                {
+                    <a asp-action="Adresler" class="btn btn-secondary btn-sm">Temizle</a>
+                }
             </form>
         </div>
 
@@ -88,25 +99,25 @@
                                     <div style="display:flex; flex-direction:column; gap:6px;">
                                         <details class="inline-edit">
                                             <summary>Düzenle</summary>
-                                            <form asp-action="AdresGuncelle" method="post" class="form-grid" style="margin-top:6px; min-width:220px;">
+                                            <form asp-action="AdresGuncelle" method="post" class="form-grid inline-edit-form">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="adresId" value="@a.AdresId" />
-                                                <select name="bolgeId">
+                                                <select name="bolgeId" aria-label="Dağıtım bölgesi">
                                                     @foreach (var b in bolgeler)
                                                     {
                                                         <option value="@b.BolgeId" selected="@(b.BolgeId == a.BolgeId)">@b.Sehir / @b.BolgeAdi</option>
                                                     }
                                                 </select>
-                                                <input type="text" name="adresBasligi" value="@a.AdresBasligi" required />
-                                                <input type="text" name="acikAdres" value="@a.AcikAdres" required />
-                                                <input type="text" name="postaKodu" value="@a.PostaKodu" />
+                                                <input type="text" name="adresBasligi" value="@a.AdresBasligi" aria-label="Adres başlığı" required />
+                                                <input type="text" name="acikAdres" value="@a.AcikAdres" aria-label="Açık adres" required />
+                                                <input type="text" name="postaKodu" value="@a.PostaKodu" aria-label="Posta kodu" />
                                                 <label style="font-size:12px;">
                                                     <input type="checkbox" name="varsayilanMi" value="true" checked="@a.VarsayilanMi" /> Varsayılan
                                                 </label>
                                                 <button type="submit" class="btn btn-primary btn-sm">Kaydet</button>
                                             </form>
                                         </details>
-                                        <form asp-action="AdresSil" method="post" onsubmit="return confirm('Bu adresi silmek istediğinize emin misiniz?');">
+                                        <form asp-action="AdresSil" method="post" data-confirm="Bu adresi silmek istediğinize emin misiniz?">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="adresId" value="@a.AdresId" />
                                             <button type="submit" class="btn btn-outline-danger btn-sm">Sil</button>

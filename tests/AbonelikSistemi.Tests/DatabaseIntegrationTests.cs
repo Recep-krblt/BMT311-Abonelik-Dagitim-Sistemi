@@ -5,6 +5,7 @@ using Npgsql;
 
 namespace AbonelikSistemi.Tests;
 
+[Collection("LiveDb")]
 public class DatabaseIntegrationTests
 {
     private static string? GetTestConnectionString()
@@ -36,6 +37,7 @@ public class DatabaseIntegrationTests
     }
 
     [Fact]
+    [Trait("Category", "Integration")]
     public async Task LivePostgres_SchemaProceduresTriggersAndCrud_WorkEndToEnd()
     {
         var connStr = GetTestConnectionString();
@@ -111,5 +113,110 @@ public class DatabaseIntegrationTests
         var dagitimId = await dagitimRepo.CreateAsync(1, DateOnly.FromDateTime(DateTime.Today), "HAZIRLANIYOR", "Test kurye");
         await dagitimRepo.UpdateStatusAsync(dagitimId, "TESLIM_EDILDI", "Teslim edildi");
         await dagitimRepo.DeleteAsync(dagitimId);
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task LivePostgres_HardeningConstraints_ConcurrencyLocks_AndSinglePoolRegistration_Work()
+    {
+        var connStr = GetTestConnectionString();
+        if (string.IsNullOrWhiteSpace(connStr))
+        {
+            return;
+        }
+
+        await using var factory = CreateFactory(connStr);
+        await ResetDatabaseAsync(factory);
+
+        var kullaniciRepo = new KullaniciRepository(factory);
+        var abonelikRepo = new AbonelikRepository(factory);
+        var bolgeRepo = new BolgeRepository(factory);
+        var adresRepo = new AdresRepository(factory);
+
+        // 1. Mixed-case duplicate email triggers 23505 (uq_kullanicilar_eposta_lower)
+        var dupEx = await Assert.ThrowsAsync<PostgresException>(() =>
+            kullaniciRepo.CreateAsync(2, "Test", "User", "AYSE@ORNEK.COM", "Abone123!", null));
+        Assert.Equal("23505", dupEx.SqlState);
+
+        // 2. Whitespace-only bolge_adi triggers 23514 (chk_bolgeler_bolge_adi)
+        var blankEx = await Assert.ThrowsAsync<PostgresException>(() =>
+            bolgeRepo.CreateAsync("   ", "Ankara", 5));
+        Assert.Equal("23514", blankEx.SqlState);
+
+        // 3. Concurrent approval race for the last slot in Çankaya (capacity = 2, currently 1 active)
+        var yeniAdres = await adresRepo.CreateAsync(4, 1, "Çankaya Ek", "Cinnah Cad. No:10", "06690", false);
+        await abonelikRepo.TalepOlusturAsync(4, yeniAdres, 1);
+        var bekleyenler = await abonelikRepo.SearchDetayAsync(durum: "BEKLEMEDE", bolgeId: 1);
+        Assert.Equal(2, bekleyenler.Count);
+
+        var raceTasks = bekleyenler.Select(async item =>
+        {
+            try
+            {
+                await abonelikRepo.OnaylaVeyaReddetAsync(item.AbonelikId, 1, true);
+                return "OK";
+            }
+            catch (PostgresException ex) when (ex.SqlState == "P0001")
+            {
+                return "CAPACITY_FULL";
+            }
+        });
+        var outcomes = await Task.WhenAll(raceTasks);
+        Assert.Equal(1, outcomes.Count(x => x == "OK"));
+        Assert.Equal(1, outcomes.Count(x => x == "CAPACITY_FULL"));
+        var cankaya = await bolgeRepo.GetByIdAsync(1);
+        Assert.Equal(2, cankaya!.AktifAboneSayisi);
+
+        // 4. RegisterAboneAsync works with Max Pool Size=1 (no nested connections held)
+        var singlePoolConnStr = new NpgsqlConnectionStringBuilder(connStr) { MaxPoolSize = 1 }.ConnectionString;
+        await using var singlePoolFactory = CreateFactory(singlePoolConnStr);
+        var singlePoolRepo = new KullaniciRepository(singlePoolFactory);
+        var registered = await singlePoolRepo.RegisterAboneAsync("Tekil", "Havuz", $"tekil.{Guid.NewGuid():N}@ornek.com", "Abone123!", null);
+        Assert.Equal("ABONE", registered.RolAdi);
+
+        // 5. sp_suresi_dolanlari_guncelle runs concurrently with sp_abonelik_iptal and region move without 40P01 deadlock
+        await using (var conn = await factory.OpenConnectionAsync())
+        await using (var cmd = new NpgsqlCommand("UPDATE abonelikler SET baslangic_tarihi = CURRENT_DATE - 31, bitis_tarihi = CURRENT_DATE - 1 WHERE abonelik_id IN (1, 3);", conn))
+        {
+            await cmd.ExecuteNonQueryAsync();
+        }
+        var cancelExpiredTask = async () =>
+        {
+            try { await abonelikRepo.IptalEtAsync(3, 4); }
+            catch (PostgresException ex) when (ex.SqlState == "P0001") { /* SURESI_DOLDU yarışı kazanırsa beklenen iş kuralı */ }
+        };
+        await Task.WhenAll(
+            abonelikRepo.SuresiDolanlariGuncelleAsync(),
+            cancelExpiredTask(),
+            adresRepo.UpdateAsync(5, 6, 4, "Ev", "Özlüce Bulvarı", "16120", true)
+        );
+
+        // 6. >50 expired AKTIF rows in the same region (SPI cursor boundary check) raced with sp_abonelik_iptal on row 55
+        int lastExpiredId = 0;
+        await using (var conn = await factory.OpenConnectionAsync())
+        {
+            await using var capCmd = new NpgsqlCommand("UPDATE bolgeler SET maks_kapasite = 100 WHERE bolge_id = (SELECT bolge_id FROM adresler WHERE adres_id = 5);", conn);
+            await capCmd.ExecuteNonQueryAsync();
+
+            for (int i = 0; i < 55; i++)
+            {
+                await using var pCmd = new NpgsqlCommand(
+                    "INSERT INTO yayin_paketleri (paket_adi, yayin_turu, dagitim_periyodu, abonelik_suresi_gun, ucret) VALUES (@n, 'DERGI', 'AYLIK', 30, 10) RETURNING paket_id;", conn);
+                pCmd.Parameters.AddWithValue("n", $"BatchPkg_{i}_{Guid.NewGuid():N}"[..30]);
+                var pid = Convert.ToInt32(await pCmd.ExecuteScalarAsync());
+
+                await using var aCmd = new NpgsqlCommand(
+                    "INSERT INTO abonelikler (adres_id, paket_id, onaylayan_id, durum, baslangic_tarihi, bitis_tarihi) VALUES (5, @pid, 1, 'AKTIF', CURRENT_DATE - 31, CURRENT_DATE - 1) RETURNING abonelik_id;", conn);
+                aCmd.Parameters.AddWithValue("pid", pid);
+                lastExpiredId = Convert.ToInt32(await aCmd.ExecuteScalarAsync());
+            }
+        }
+
+        var cancelRow55 = async () =>
+        {
+            try { await abonelikRepo.IptalEtAsync(lastExpiredId, 6); }
+            catch (PostgresException ex) when (ex.SqlState == "P0001") { /* SURESI_DOLDU önce kapattıysa beklenen */ }
+        };
+        await Task.WhenAll(abonelikRepo.SuresiDolanlariGuncelleAsync(), cancelRow55());
     }
 }

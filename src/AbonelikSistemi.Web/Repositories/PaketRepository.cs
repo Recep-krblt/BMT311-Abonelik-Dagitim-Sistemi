@@ -10,7 +10,8 @@ public sealed class PaketRepository(DbConnectionFactory db)
         string? arama = null,
         string? yayinTuru = null,
         string? periyot = null,
-        bool sadeceAktif = false)
+        bool sadeceAktif = false,
+        CancellationToken ct = default)
     {
         const string sql = """
             SELECT paket_id, paket_adi, yayin_turu, dagitim_periyodu,
@@ -23,25 +24,23 @@ public sealed class PaketRepository(DbConnectionFactory db)
             ORDER BY paket_id DESC;
             """;
 
-        var term = arama?.Trim().ToLowerInvariant() ?? string.Empty;
-        await using var conn = await db.OpenConnectionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
-        cmd.Parameters.AddWithValue("arama", term);
-        cmd.Parameters.AddWithValue("desen", $"%{term}%");
+        cmd.AddSearchFilter(arama);
         cmd.Parameters.AddWithValue("tur", yayinTuru?.Trim() ?? string.Empty);
         cmd.Parameters.AddWithValue("periyot", periyot?.Trim() ?? string.Empty);
         cmd.Parameters.AddWithValue("sadeceAktif", sadeceAktif);
 
         var list = new List<YayinPaket>();
-        await using var reader = await cmd.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
         {
             list.Add(MapPaket(reader));
         }
         return list;
     }
 
-    public async Task<YayinPaket?> GetByIdAsync(int id)
+    public async Task<YayinPaket?> GetByIdAsync(int id, CancellationToken ct = default)
     {
         const string sql = """
             SELECT paket_id, paket_adi, yayin_turu, dagitim_periyodu,
@@ -50,15 +49,15 @@ public sealed class PaketRepository(DbConnectionFactory db)
             WHERE paket_id = @id;
             """;
 
-        await using var conn = await db.OpenConnectionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("id", id);
 
-        await using var reader = await cmd.ExecuteReaderAsync();
-        return await reader.ReadAsync() ? MapPaket(reader) : null;
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct) ? MapPaket(reader) : null;
     }
 
-    public async Task<int> CreateAsync(string paketAdi, string yayinTuru, string periyot, int sureGun, decimal ucret, string? aciklama, bool aktifMi = true)
+    public async Task<int> CreateAsync(string paketAdi, string yayinTuru, string periyot, int sureGun, decimal ucret, string? aciklama, bool aktifMi = true, CancellationToken ct = default)
     {
         const string sql = """
             INSERT INTO yayin_paketleri (paket_adi, yayin_turu, dagitim_periyodu, abonelik_suresi_gun, ucret, aciklama, aktif_mi)
@@ -66,7 +65,7 @@ public sealed class PaketRepository(DbConnectionFactory db)
             RETURNING paket_id;
             """;
 
-        await using var conn = await db.OpenConnectionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("paketAdi", paketAdi.Trim());
         cmd.Parameters.AddWithValue("tur", yayinTuru.Trim());
@@ -76,11 +75,11 @@ public sealed class PaketRepository(DbConnectionFactory db)
         cmd.AddNullableVarchar("aciklama", aciklama);
         cmd.Parameters.AddWithValue("aktifMi", aktifMi);
 
-        var id = await cmd.ExecuteScalarAsync();
+        var id = await cmd.ExecuteScalarAsync(ct);
         return Convert.ToInt32(id);
     }
 
-    public async Task UpdateAsync(int paketId, string paketAdi, string yayinTuru, string periyot, int sureGun, decimal ucret, string? aciklama, bool aktifMi)
+    public async Task UpdateAsync(int paketId, string paketAdi, string yayinTuru, string periyot, int sureGun, decimal ucret, string? aciklama, bool aktifMi, CancellationToken ct = default)
     {
         const string sql = """
             UPDATE yayin_paketleri
@@ -94,7 +93,7 @@ public sealed class PaketRepository(DbConnectionFactory db)
             WHERE paket_id = @id;
             """;
 
-        await using var conn = await db.OpenConnectionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("id", paketId);
         cmd.Parameters.AddWithValue("paketAdi", paketAdi.Trim());
@@ -105,16 +104,16 @@ public sealed class PaketRepository(DbConnectionFactory db)
         cmd.AddNullableVarchar("aciklama", aciklama);
         cmd.Parameters.AddWithValue("aktifMi", aktifMi);
 
-        await cmd.ExecuteNonQueryAsync();
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 
-    public async Task DeleteAsync(int paketId)
+    public async Task DeleteAsync(int paketId, CancellationToken ct = default)
     {
         const string sql = "DELETE FROM yayin_paketleri WHERE paket_id = @id;";
-        await using var conn = await db.OpenConnectionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("id", paketId);
-        await cmd.ExecuteNonQueryAsync();
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 
     private static YayinPaket MapPaket(NpgsqlDataReader r) => new()

@@ -10,12 +10,16 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - Bölgesel Abonelik &amp; Dağıtım Sistemi</title>
+    <link rel="icon" href="~/favicon.ico" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
 <body>
+<a class="skip-link" href="#main-content">İçeriğe atla</a>
 @if (!isAuth)
 {
-    @RenderBody()
+    <main id="main-content" class="guest-main">
+        @RenderBody()
+    </main>
 }
 else
 {
@@ -26,32 +30,35 @@ else
                 <div class="brand-sub">Bölgesel Kapasite Yönetimi</div>
             </div>
 
-            @if (isYonetici)
-            {
-                <nav class="nav-group" aria-label="Yönetici Menüsü">
-                    <div class="nav-label">Yönetim</div>
-                    <a class="nav-link @(ctrl == "Admin" && action == "Index" ? "active" : "")" asp-controller="Admin" asp-action="Index">Onay Kuyruğu &amp; Özet</a>
-                    <a class="nav-link @(ctrl == "Admin" && action == "Abonelikler" ? "active" : "")" asp-controller="Admin" asp-action="Abonelikler">Abonelikler</a>
-                    <a class="nav-link @(ctrl == "Admin" && action == "Dagitimlar" ? "active" : "")" asp-controller="Admin" asp-action="Dagitimlar">Dağıtım Kayıtları</a>
-                    <div class="nav-label">Tanımlar (CRUD)</div>
-                    <a class="nav-link @(ctrl == "Admin" && action == "Bolgeler" ? "active" : "")" asp-controller="Admin" asp-action="Bolgeler">Bölgeler</a>
-                    <a class="nav-link @(ctrl == "Admin" && action == "Paketler" ? "active" : "")" asp-controller="Admin" asp-action="Paketler">Yayın / Kutu Paketleri</a>
-                    <a class="nav-link @(ctrl == "Admin" && action == "Kullanicilar" ? "active" : "")" asp-controller="Admin" asp-action="Kullanicilar">Kullanıcılar</a>
-                    <div class="nav-label">Analiz &amp; Denetim</div>
-                    <a class="nav-link @(ctrl == "Rapor" ? "active" : "")" asp-controller="Rapor" asp-action="Index">Raporlar &amp; Trigger Logları</a>
-                </nav>
-            }
-            else
-            {
-                <nav class="nav-group" aria-label="Abone Menüsü">
-                    <div class="nav-label">Abone Portalı</div>
-                    <a class="nav-link @(ctrl == "Abone" && action == "Index" ? "active" : "")" asp-controller="Abone" asp-action="Index">Genel Bakış</a>
-                    <a class="nav-link @(ctrl == "Abone" && action == "Paketler" ? "active" : "")" asp-controller="Abone" asp-action="Paketler">Paket Kataloğu &amp; Talep</a>
-                    <a class="nav-link @(ctrl == "Abone" && action == "Aboneliklerim" ? "active" : "")" asp-controller="Abone" asp-action="Aboneliklerim">Aboneliklerim</a>
-                    <a class="nav-link @(ctrl == "Abone" && action == "Adresler" ? "active" : "")" asp-controller="Abone" asp-action="Adresler">Adreslerim</a>
-                    <a class="nav-link @(ctrl == "Abone" && action == "Dagitimlarim" ? "active" : "")" asp-controller="Abone" asp-action="Dagitimlarim">Teslimat Takibi</a>
-                </nav>
-            }
+            <details class="mobile-nav" open>
+                <summary class="mobile-nav-toggle">Menü</summary>
+                @if (isYonetici)
+                {
+                    <nav class="nav-group" aria-label="Yönetici Menüsü">
+                        <div class="nav-label">Yönetim</div>
+                        <a class="nav-link @(ctrl == "Admin" && action == "Index" ? "active" : "")" aria-current="@(ctrl == "Admin" && action == "Index" ? "page" : null)" asp-controller="Admin" asp-action="Index">Onay Kuyruğu &amp; Özet</a>
+                        <a class="nav-link @(ctrl == "Admin" && action == "Abonelikler" ? "active" : "")" aria-current="@(ctrl == "Admin" && action == "Abonelikler" ? "page" : null)" asp-controller="Admin" asp-action="Abonelikler">Abonelikler</a>
+                        <a class="nav-link @(ctrl == "Admin" && action == "Dagitimlar" ? "active" : "")" aria-current="@(ctrl == "Admin" && action == "Dagitimlar" ? "page" : null)" asp-controller="Admin" asp-action="Dagitimlar">Dağıtım Kayıtları</a>
+                        <div class="nav-label">Tanımlar (CRUD)</div>
+                        <a class="nav-link @(ctrl == "Admin" && action == "Bolgeler" ? "active" : "")" aria-current="@(ctrl == "Admin" && action == "Bolgeler" ? "page" : null)" asp-controller="Admin" asp-action="Bolgeler">Bölgeler</a>
+                        <a class="nav-link @(ctrl == "Admin" && action == "Paketler" ? "active" : "")" aria-current="@(ctrl == "Admin" && action == "Paketler" ? "page" : null)" asp-controller="Admin" asp-action="Paketler">Yayın / Kutu Paketleri</a>
+                        <a class="nav-link @(ctrl == "Admin" && action == "Kullanicilar" ? "active" : "")" aria-current="@(ctrl == "Admin" && action == "Kullanicilar" ? "page" : null)" asp-controller="Admin" asp-action="Kullanicilar">Kullanıcılar</a>
+                        <div class="nav-label">Analiz &amp; Denetim</div>
+                        <a class="nav-link @(ctrl == "Rapor" ? "active" : "")" aria-current="@(ctrl == "Rapor" ? "page" : null)" asp-controller="Rapor" asp-action="Index">Raporlar &amp; Trigger Logları</a>
+                    </nav>
+                }
+                else
+                {
+                    <nav class="nav-group" aria-label="Abone Menüsü">
+                        <div class="nav-label">Abone Portalı</div>
+                        <a class="nav-link @(ctrl == "Abone" && action == "Index" ? "active" : "")" aria-current="@(ctrl == "Abone" && action == "Index" ? "page" : null)" asp-controller="Abone" asp-action="Index">Genel Bakış</a>
+                        <a class="nav-link @(ctrl == "Abone" && action == "Paketler" ? "active" : "")" aria-current="@(ctrl == "Abone" && action == "Paketler" ? "page" : null)" asp-controller="Abone" asp-action="Paketler">Paket Kataloğu &amp; Talep</a>
+                        <a class="nav-link @(ctrl == "Abone" && action == "Aboneliklerim" ? "active" : "")" aria-current="@(ctrl == "Abone" && action == "Aboneliklerim" ? "page" : null)" asp-controller="Abone" asp-action="Aboneliklerim">Aboneliklerim</a>
+                        <a class="nav-link @(ctrl == "Abone" && action == "Adresler" ? "active" : "")" aria-current="@(ctrl == "Abone" && action == "Adresler" ? "page" : null)" asp-controller="Abone" asp-action="Adresler">Adreslerim</a>
+                        <a class="nav-link @(ctrl == "Abone" && action == "Dagitimlarim" ? "active" : "")" aria-current="@(ctrl == "Abone" && action == "Dagitimlarim" ? "page" : null)" asp-controller="Abone" asp-action="Dagitimlarim">Teslimat Takibi</a>
+                    </nav>
+                }
+            </details>
 
             <div class="sidebar-footer">
                 <div class="user-pill">
@@ -71,7 +78,7 @@ else
                 <div style="font-size:13px; color:var(--ink-muted);">PostgreSQL 17 · BMT-311</div>
             </header>
 
-            <main class="content">
+            <main id="main-content" class="content">
                 @if (TempData["Success"] is string okMsg)
                 {
                     <div class="alert alert-success" role="status">@okMsg</div>
@@ -85,6 +92,8 @@ else
         </div>
     </div>
 }
+<script src="~/lib/jquery/dist/jquery.min.js"></script>
+<script src="~/js/site.js" asp-append-version="true"></script>
 @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

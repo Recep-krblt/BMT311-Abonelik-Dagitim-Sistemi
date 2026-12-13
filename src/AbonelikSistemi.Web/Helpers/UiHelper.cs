@@ -27,4 +27,33 @@ public static class UiHelper
         if (yuzde >= 75m) return "cap-fill warn";
         return "cap-fill";
     }
+
+    public static string DurumMetni(string durum) => durum switch
+    {
+        "BEKLEMEDE" => "Beklemede",
+        "AKTIF" => "Aktif",
+        "REDDEDILDI" => "Reddedildi",
+        "IPTAL" => "İptal",
+        "SURESI_DOLDU" => "Süresi Doldu",
+        "HAZIRLANIYOR" => "Hazırlanıyor",
+        "DAGITIMDA" => "Dağıtımda",
+        "TESLIM_EDILDI" => "Teslim Edildi",
+        _ => durum
+    };
+
+    public static string TurMetni(string tur) => tur switch
+    {
+        "GAZETE" => "Gazete",
+        "DERGI" => "Dergi",
+        "KUTU" => "Kutu",
+        _ => tur
+    };
+
+    public static string PeriyotMetni(string periyot) => periyot switch
+    {
+        "GUNLUK" => "Günlük",
+        "HAFTALIK" => "Haftalık",
+        "AYLIK" => "Aylık",
+        _ => periyot
+    };
 }

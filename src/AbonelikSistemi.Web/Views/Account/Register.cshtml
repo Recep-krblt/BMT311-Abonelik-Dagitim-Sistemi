@@ -10,7 +10,7 @@
 
         @if (!ViewData.ModelState.IsValid)
         {
-            <div class="alert alert-error validation-summary-errors">
+            <div class="alert alert-error validation-summary-errors" role="alert">
                 <div asp-validation-summary="All"></div>
             </div>
         }
@@ -42,11 +42,11 @@
             <div class="form-row">
                 <div>
                     <label class="field-label" asp-for="Sifre">Şifre</label>
-                    <input asp-for="Sifre" type="password" minlength="6" required />
+                    <input asp-for="Sifre" type="password" minlength="6" maxlength="72" required />
                 </div>
                 <div>
                     <label class="field-label" asp-for="SifreTekrar">Şifre Tekrar</label>
-                    <input asp-for="SifreTekrar" type="password" minlength="6" required />
+                    <input asp-for="SifreTekrar" type="password" minlength="6" maxlength="72" required />
                 </div>
             </div>
 
@@ -58,3 +58,7 @@
         </div>
     </div>
 </div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

@@ -16,4 +16,15 @@ public static class NpgsqlCommandExtensions
         var p = cmd.Parameters.Add(name, NpgsqlDbType.Varchar);
         p.Value = string.IsNullOrWhiteSpace(value) ? DBNull.Value : value.Trim();
     }
+
+    public static void AddSearchFilter(
+        this NpgsqlCommand cmd,
+        string? arama,
+        string termParamName = "arama",
+        string patternParamName = "desen")
+    {
+        var term = arama?.Trim().ToLowerInvariant() ?? string.Empty;
+        cmd.Parameters.AddWithValue(termParamName, term);
+        cmd.Parameters.AddWithValue(patternParamName, $"%{term}%");
+    }
 }

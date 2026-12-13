@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace AbonelikSistemi.Web.Controllers;
 
 [Authorize(Roles = "YONETICI")]
+[ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
 public sealed class AdminController(
     RaporRepository raporRepo,
     AbonelikRepository abonelikRepo,
@@ -17,11 +18,17 @@ public sealed class AdminController(
     [HttpGet]
     public async Task<IActionResult> Index()
     {
+        var ct = HttpContext.RequestAborted;
+        var ozetTask = raporRepo.GetSistemOzetAsync(ct);
+        var bekleyenTask = abonelikRepo.SearchDetayAsync(durum: "BEKLEMEDE", ct: ct);
+        var bolgelerTask = bolgeRepo.SearchAsync(ct: ct);
+        await Task.WhenAll(ozetTask, bekleyenTask, bolgelerTask);
+
         var vm = new AdminDashboardViewModel
         {
-            Ozet = await raporRepo.GetSistemOzetAsync(),
-            BekleyenTalepler = await abonelikRepo.SearchDetayAsync(durum: "BEKLEMEDE"),
-            Bolgeler = await bolgeRepo.SearchAsync()
+            Ozet = ozetTask.Result,
+            BekleyenTalepler = bekleyenTask.Result,
+            Bolgeler = bolgelerTask.Result
         };
         return View(vm);
     }
@@ -29,24 +36,40 @@ public sealed class AdminController(
     [HttpPost]
     [ValidateAntiForgeryToken]
     public Task<IActionResult> Onayla(int abonelikId, string? returnAction = nameof(Index))
-        => RunDbMutationAsync(
-            () => abonelikRepo.OnaylaVeyaReddetAsync(abonelikId, CurrentUserId, onayla: true),
+    {
+        var targetAction = returnAction is nameof(Index) or nameof(Abonelikler) ? returnAction : nameof(Index);
+        if (abonelikId <= 0)
+        {
+            return Task.FromResult(RedirectWithError("Geçerli bir abonelik seçilmesi zorunludur.", targetAction));
+        }
+
+        return RunDbMutationAsync(
+            () => abonelikRepo.OnaylaVeyaReddetAsync(abonelikId, CurrentUserId, onayla: true, ct: HttpContext.RequestAborted),
             $"#{abonelikId} numaralı abonelik onaylandı ve bölge sayacı güncellendi.",
-            returnAction ?? nameof(Index));
+            targetAction);
+    }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     public Task<IActionResult> Reddet(int abonelikId, string? redNedeni, string? returnAction = nameof(Index))
-        => RunDbMutationAsync(
-            () => abonelikRepo.OnaylaVeyaReddetAsync(abonelikId, CurrentUserId, onayla: false, redNedeni),
+    {
+        var targetAction = returnAction is nameof(Index) or nameof(Abonelikler) ? returnAction : nameof(Index);
+        if (abonelikId <= 0)
+        {
+            return Task.FromResult(RedirectWithError("Geçerli bir abonelik seçilmesi zorunludur.", targetAction));
+        }
+
+        return RunDbMutationAsync(
+            () => abonelikRepo.OnaylaVeyaReddetAsync(abonelikId, CurrentUserId, onayla: false, redNedeni, HttpContext.RequestAborted),
             $"#{abonelikId} numaralı abonelik talebi reddedildi.",
-            returnAction ?? nameof(Index));
+            targetAction);
+    }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     public Task<IActionResult> SuresiDolanlariKapat()
         => RunDbMutationAsync(
-            () => abonelikRepo.SuresiDolanlariGuncelleAsync(),
+            () => abonelikRepo.SuresiDolanlariGuncelleAsync(HttpContext.RequestAborted),
             "Süresi dolmuş aktif abonelikler SURESI_DOLDU durumuna çekildi.",
             nameof(Index));
 
@@ -55,32 +78,68 @@ public sealed class AdminController(
     public async Task<IActionResult> Bolgeler(string? q)
     {
         ViewBag.Arama = q;
-        return View(await bolgeRepo.SearchAsync(q));
+        return View(await bolgeRepo.SearchAsync(q, HttpContext.RequestAborted));
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public Task<IActionResult> BolgeEkle(string bolgeAdi, string sehir, int maksKapasite)
-        => RunDbMutationAsync(
-            () => bolgeRepo.CreateAsync(bolgeAdi, sehir, maksKapasite),
+    public Task<IActionResult> BolgeEkle(string? bolgeAdi, string? sehir, int maksKapasite)
+    {
+        if (string.IsNullOrWhiteSpace(bolgeAdi) || string.IsNullOrWhiteSpace(sehir))
+        {
+            return Task.FromResult(RedirectWithError("Bölge adı ve şehir alanları zorunludur.", nameof(Bolgeler)));
+        }
+
+        if (maksKapasite <= 0)
+        {
+            return Task.FromResult(RedirectWithError("Maksimum kapasite 1 veya daha büyük olmalıdır.", nameof(Bolgeler)));
+        }
+
+        return RunDbMutationAsync(
+            () => bolgeRepo.CreateAsync(bolgeAdi, sehir, maksKapasite, HttpContext.RequestAborted),
             "Yeni dağıtım bölgesi eklendi.",
             nameof(Bolgeler));
+    }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public Task<IActionResult> BolgeGuncelle(int bolgeId, string bolgeAdi, string sehir, int maksKapasite)
-        => RunDbMutationAsync(
-            () => bolgeRepo.UpdateAsync(bolgeId, bolgeAdi, sehir, maksKapasite),
+    public Task<IActionResult> BolgeGuncelle(int bolgeId, string? bolgeAdi, string? sehir, int maksKapasite)
+    {
+        if (bolgeId <= 0)
+        {
+            return Task.FromResult(RedirectWithError("Geçerli bir bölge seçilmesi zorunludur.", nameof(Bolgeler)));
+        }
+
+        if (string.IsNullOrWhiteSpace(bolgeAdi) || string.IsNullOrWhiteSpace(sehir))
+        {
+            return Task.FromResult(RedirectWithError("Bölge adı ve şehir alanları zorunludur.", nameof(Bolgeler)));
+        }
+
+        if (maksKapasite <= 0)
+        {
+            return Task.FromResult(RedirectWithError("Maksimum kapasite 1 veya daha büyük olmalıdır.", nameof(Bolgeler)));
+        }
+
+        return RunDbMutationAsync(
+            () => bolgeRepo.UpdateAsync(bolgeId, bolgeAdi, sehir, maksKapasite, HttpContext.RequestAborted),
             "Bölge bilgileri güncellendi.",
             nameof(Bolgeler));
+    }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     public Task<IActionResult> BolgeSil(int bolgeId)
-        => RunDbMutationAsync(
-            () => bolgeRepo.DeleteAsync(bolgeId),
+    {
+        if (bolgeId <= 0)
+        {
+            return Task.FromResult(RedirectWithError("Geçerli bir bölge seçilmesi zorunludur.", nameof(Bolgeler)));
+        }
+
+        return RunDbMutationAsync(
+            () => bolgeRepo.DeleteAsync(bolgeId, HttpContext.RequestAborted),
             "Bölge silindi.",
             nameof(Bolgeler));
+    }
 
     // --- YAYIN / KUTU PAKETLERİ CRUD + ARAMA ---
     [HttpGet]
@@ -89,71 +148,167 @@ public sealed class AdminController(
         ViewBag.Arama = q;
         ViewBag.Tur = tur;
         ViewBag.Periyot = periyot;
-        return View(await paketRepo.SearchAsync(q, tur, periyot));
+        return View(await paketRepo.SearchAsync(q, tur, periyot, ct: HttpContext.RequestAborted));
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public Task<IActionResult> PaketEkle(string paketAdi, string yayinTuru, string dagitimPeriyodu, int abonelikSuresiGun, decimal ucret, string? aciklama)
-        => RunDbMutationAsync(
-            () => paketRepo.CreateAsync(paketAdi, yayinTuru, dagitimPeriyodu, abonelikSuresiGun, ucret, aciklama, true),
+    public Task<IActionResult> PaketEkle(string? paketAdi, string? yayinTuru, string? dagitimPeriyodu, int abonelikSuresiGun, decimal ucret, string? aciklama)
+    {
+        if (string.IsNullOrWhiteSpace(paketAdi) || string.IsNullOrWhiteSpace(yayinTuru) || string.IsNullOrWhiteSpace(dagitimPeriyodu))
+        {
+            return Task.FromResult(RedirectWithError("Paket adı, yayın türü ve dağıtım periyodu alanları zorunludur.", nameof(Paketler)));
+        }
+
+        if (abonelikSuresiGun <= 0 || ucret < 0)
+        {
+            return Task.FromResult(RedirectWithError("Abonelik süresi en az 1 gün olmalı ve ücret negatif olamaz.", nameof(Paketler)));
+        }
+
+        return RunDbMutationAsync(
+            () => paketRepo.CreateAsync(paketAdi, yayinTuru, dagitimPeriyodu, abonelikSuresiGun, ucret, aciklama, true, HttpContext.RequestAborted),
             "Yeni yayın/kutu paketi eklendi.",
             nameof(Paketler));
+    }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public Task<IActionResult> PaketGuncelle(int paketId, string paketAdi, string yayinTuru, string dagitimPeriyodu, int abonelikSuresiGun, decimal ucret, string? aciklama, bool aktifMi)
-        => RunDbMutationAsync(
-            () => paketRepo.UpdateAsync(paketId, paketAdi, yayinTuru, dagitimPeriyodu, abonelikSuresiGun, ucret, aciklama, aktifMi),
+    public Task<IActionResult> PaketGuncelle(int paketId, string? paketAdi, string? yayinTuru, string? dagitimPeriyodu, int abonelikSuresiGun, decimal ucret, string? aciklama, bool aktifMi)
+    {
+        if (paketId <= 0)
+        {
+            return Task.FromResult(RedirectWithError("Geçerli bir paket seçilmesi zorunludur.", nameof(Paketler)));
+        }
+
+        if (string.IsNullOrWhiteSpace(paketAdi) || string.IsNullOrWhiteSpace(yayinTuru) || string.IsNullOrWhiteSpace(dagitimPeriyodu))
+        {
+            return Task.FromResult(RedirectWithError("Paket adı, yayın türü ve dağıtım periyodu alanları zorunludur.", nameof(Paketler)));
+        }
+
+        if (abonelikSuresiGun <= 0 || ucret < 0)
+        {
+            return Task.FromResult(RedirectWithError("Abonelik süresi en az 1 gün olmalı ve ücret negatif olamaz.", nameof(Paketler)));
+        }
+
+        return RunDbMutationAsync(
+            () => paketRepo.UpdateAsync(paketId, paketAdi, yayinTuru, dagitimPeriyodu, abonelikSuresiGun, ucret, aciklama, aktifMi, HttpContext.RequestAborted),
             "Paket bilgileri güncellendi.",
             nameof(Paketler));
+    }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     public Task<IActionResult> PaketSil(int paketId)
-        => RunDbMutationAsync(
-            () => paketRepo.DeleteAsync(paketId),
+    {
+        if (paketId <= 0)
+        {
+            return Task.FromResult(RedirectWithError("Geçerli bir paket seçilmesi zorunludur.", nameof(Paketler)));
+        }
+
+        return RunDbMutationAsync(
+            () => paketRepo.DeleteAsync(paketId, HttpContext.RequestAborted),
             "Paket silindi.",
             nameof(Paketler));
+    }
 
     // --- KULLANICILAR CRUD + ARAMA ---
     [HttpGet]
     public async Task<IActionResult> Kullanicilar(string? q, string? rol)
     {
+        var ct = HttpContext.RequestAborted;
         ViewBag.Arama = q;
         ViewBag.Rol = rol;
-        ViewBag.Roller = await kullaniciRepo.GetRollerAsync();
-        return View(await kullaniciRepo.SearchAsync(q, rol));
+
+        var rollerTask = kullaniciRepo.GetRollerAsync(ct);
+        var kullanicilarTask = kullaniciRepo.SearchAsync(q, rol, limit: 200, ct: ct);
+        await Task.WhenAll(rollerTask, kullanicilarTask);
+
+        ViewBag.Roller = rollerTask.Result;
+        return View(kullanicilarTask.Result);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public Task<IActionResult> KullaniciEkle(int rolId, string ad, string soyad, string eposta, string sifre, string? telefon)
-        => RunDbMutationAsync(
-            () => kullaniciRepo.CreateAsync(rolId, ad, soyad, eposta, sifre, telefon),
+    public Task<IActionResult> KullaniciEkle(int rolId, string? ad, string? soyad, string? eposta, string? sifre, string? telefon)
+    {
+        if (rolId <= 0 || string.IsNullOrWhiteSpace(ad) || string.IsNullOrWhiteSpace(soyad) || string.IsNullOrWhiteSpace(eposta) || string.IsNullOrWhiteSpace(sifre))
+        {
+            return Task.FromResult(RedirectWithError("Rol, ad, soyad, e-posta ve şifre alanları zorunludur.", nameof(Kullanicilar)));
+        }
+
+        if (!IsValidEmail(eposta))
+        {
+            return Task.FromResult(RedirectWithError("Geçerli bir e-posta adresi girin.", nameof(Kullanicilar)));
+        }
+
+        if (!IsValidPasswordLength(sifre))
+        {
+            return Task.FromResult(RedirectWithError("Şifre 6 ile 72 karakter arasında olmalıdır.", nameof(Kullanicilar)));
+        }
+
+        return RunDbMutationAsync(
+            () => kullaniciRepo.CreateAsync(rolId, ad, soyad, eposta, sifre, telefon, HttpContext.RequestAborted),
             "Yeni kullanıcı oluşturuldu.",
             nameof(Kullanicilar));
+    }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public Task<IActionResult> KullaniciGuncelle(int kullaniciId, int rolId, string ad, string soyad, string eposta, string? telefon, bool aktifMi, string? yeniSifre)
-        => RunDbMutationAsync(
-            () => kullaniciRepo.UpdateAsync(kullaniciId, rolId, ad, soyad, eposta, telefon, aktifMi, yeniSifre),
+    public async Task<IActionResult> KullaniciGuncelle(int kullaniciId, int rolId, string? ad, string? soyad, string? eposta, string? telefon, bool aktifMi, string? yeniSifre)
+    {
+        if (kullaniciId <= 0 || rolId <= 0 || string.IsNullOrWhiteSpace(ad) || string.IsNullOrWhiteSpace(soyad) || string.IsNullOrWhiteSpace(eposta))
+        {
+            return RedirectWithError("Kullanıcı, rol, ad, soyad ve e-posta alanları zorunludur.", nameof(Kullanicilar));
+        }
+
+        if (!IsValidEmail(eposta))
+        {
+            return RedirectWithError("Geçerli bir e-posta adresi girin.", nameof(Kullanicilar));
+        }
+
+        if (!string.IsNullOrEmpty(yeniSifre) && (string.IsNullOrWhiteSpace(yeniSifre) || !IsValidPasswordLength(yeniSifre)))
+        {
+            return RedirectWithError("Yeni şifre boşluk olamaz ve 6 ile 72 karakter arasında olmalıdır.", nameof(Kullanicilar));
+        }
+
+        var ct = HttpContext.RequestAborted;
+        if (kullaniciId == CurrentUserId)
+        {
+            if (!aktifMi)
+            {
+                return RedirectWithError("Kendi aktif yönetici hesabınızı pasife alamazsınız.", nameof(Kullanicilar));
+            }
+
+            var roller = await kullaniciRepo.GetRollerAsync(ct);
+            var yoneticiRol = roller.FirstOrDefault(r => r.RolAdi == "YONETICI");
+            if (yoneticiRol is null || rolId != yoneticiRol.RolId)
+            {
+                return RedirectWithError("Kendi yönetici rolünüzü değiştiremezsiniz.", nameof(Kullanicilar));
+            }
+        }
+
+        return await RunDbMutationAsync(
+            () => kullaniciRepo.UpdateAsync(kullaniciId, rolId, ad, soyad, eposta, telefon, aktifMi, yeniSifre, ct),
             "Kullanıcı bilgileri güncellendi.",
             nameof(Kullanicilar));
+    }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     public Task<IActionResult> KullaniciSil(int kullaniciId)
     {
+        if (kullaniciId <= 0)
+        {
+            return Task.FromResult(RedirectWithError("Geçerli bir kullanıcı seçilmesi zorunludur.", nameof(Kullanicilar)));
+        }
+
         if (kullaniciId == CurrentUserId)
         {
-            TempData["Error"] = "Kendi aktif yönetici hesabınızı silemezsiniz.";
-            return Task.FromResult<IActionResult>(RedirectToAction(nameof(Kullanicilar)));
+            return Task.FromResult(RedirectWithError("Kendi aktif yönetici hesabınızı silemezsiniz.", nameof(Kullanicilar)));
         }
 
         return RunDbMutationAsync(
-            () => kullaniciRepo.DeleteAsync(kullaniciId),
+            () => kullaniciRepo.DeleteAsync(kullaniciId, HttpContext.RequestAborted),
             "Kullanıcı silindi.",
             nameof(Kullanicilar));
     }
@@ -162,60 +317,107 @@ public sealed class AdminController(
     [HttpGet]
     public async Task<IActionResult> Abonelikler(string? q, string? durum, int? bolgeId)
     {
+        var ct = HttpContext.RequestAborted;
         ViewBag.Arama = q;
         ViewBag.Durum = durum;
         ViewBag.BolgeId = bolgeId;
-        ViewBag.Bolgeler = await bolgeRepo.SearchAsync();
-        return View(await abonelikRepo.SearchDetayAsync(q, durum, bolgeId));
+
+        var bolgelerTask = bolgeRepo.SearchAsync(ct: ct);
+        var aboneliklerTask = abonelikRepo.SearchDetayAsync(q, durum, bolgeId, limit: 200, ct: ct);
+        await Task.WhenAll(bolgelerTask, aboneliklerTask);
+
+        ViewBag.Bolgeler = bolgelerTask.Result;
+        return View(aboneliklerTask.Result);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     public Task<IActionResult> AbonelikIptal(int abonelikId)
-        => RunDbMutationAsync(
-            () => abonelikRepo.IptalEtAsync(abonelikId, CurrentUserId),
+    {
+        if (abonelikId <= 0)
+        {
+            return Task.FromResult(RedirectWithError("Geçerli bir abonelik seçilmesi zorunludur.", nameof(Abonelikler)));
+        }
+
+        return RunDbMutationAsync(
+            () => abonelikRepo.IptalEtAsync(abonelikId, CurrentUserId, HttpContext.RequestAborted),
             $"#{abonelikId} numaralı abonelik iptal edildi.",
             nameof(Abonelikler));
+    }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     public Task<IActionResult> AbonelikSil(int abonelikId)
-        => RunDbMutationAsync(
-            () => abonelikRepo.DeleteAsync(abonelikId),
+    {
+        if (abonelikId <= 0)
+        {
+            return Task.FromResult(RedirectWithError("Geçerli bir abonelik seçilmesi zorunludur.", nameof(Abonelikler)));
+        }
+
+        return RunDbMutationAsync(
+            () => abonelikRepo.DeleteAsync(abonelikId, HttpContext.RequestAborted),
             $"#{abonelikId} numaralı abonelik kaydı silindi.",
             nameof(Abonelikler));
+    }
 
     // --- DAĞITIM KAYITLARI CRUD + ARAMA ---
     [HttpGet]
     public async Task<IActionResult> Dagitimlar(string? q, string? durum)
     {
+        var ct = HttpContext.RequestAborted;
         ViewBag.Arama = q;
         ViewBag.Durum = durum;
-        ViewBag.AktifAbonelikler = await abonelikRepo.SearchDetayAsync(durum: "AKTIF");
-        return View(await dagitimRepo.SearchAsync(q, durum));
+
+        var aktifTask = abonelikRepo.SearchDetayAsync(durum: "AKTIF", ct: ct);
+        var dagitimlarTask = dagitimRepo.SearchAsync(q, durum, limit: 200, ct: ct);
+        await Task.WhenAll(aktifTask, dagitimlarTask);
+
+        ViewBag.AktifAbonelikler = aktifTask.Result;
+        return View(dagitimlarTask.Result);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public Task<IActionResult> DagitimEkle(int abonelikId, DateOnly dagitimTarihi, string teslimDurumu, string? notlar)
-        => RunDbMutationAsync(
-            () => dagitimRepo.CreateAsync(abonelikId, dagitimTarihi, teslimDurumu, notlar),
+    public Task<IActionResult> DagitimEkle(int abonelikId, DateOnly dagitimTarihi, string? teslimDurumu, string? notlar)
+    {
+        if (abonelikId <= 0 || dagitimTarihi == default || string.IsNullOrWhiteSpace(teslimDurumu))
+        {
+            return Task.FromResult(RedirectWithError("Abonelik, dağıtım tarihi ve teslim durumu alanları zorunludur.", nameof(Dagitimlar)));
+        }
+
+        return RunDbMutationAsync(
+            () => dagitimRepo.CreateAsync(abonelikId, dagitimTarihi, teslimDurumu, notlar, HttpContext.RequestAborted),
             "Dağıtım kaydı oluşturuldu.",
             nameof(Dagitimlar));
+    }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public Task<IActionResult> DagitimGuncelle(int dagitimId, string teslimDurumu, string? notlar)
-        => RunDbMutationAsync(
-            () => dagitimRepo.UpdateStatusAsync(dagitimId, teslimDurumu, notlar),
+    public Task<IActionResult> DagitimGuncelle(int dagitimId, string? teslimDurumu, string? notlar)
+    {
+        if (dagitimId <= 0 || string.IsNullOrWhiteSpace(teslimDurumu))
+        {
+            return Task.FromResult(RedirectWithError("Dağıtım kaydı ve teslim durumu alanları zorunludur.", nameof(Dagitimlar)));
+        }
+
+        return RunDbMutationAsync(
+            () => dagitimRepo.UpdateStatusAsync(dagitimId, teslimDurumu, notlar, HttpContext.RequestAborted),
             "Dağıtım teslim durumu güncellendi.",
             nameof(Dagitimlar));
+    }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     public Task<IActionResult> DagitimSil(int dagitimId)
-        => RunDbMutationAsync(
-            () => dagitimRepo.DeleteAsync(dagitimId),
+    {
+        if (dagitimId <= 0)
+        {
+            return Task.FromResult(RedirectWithError("Geçerli bir dağıtım kaydı seçilmesi zorunludur.", nameof(Dagitimlar)));
+        }
+
+        return RunDbMutationAsync(
+            () => dagitimRepo.DeleteAsync(dagitimId, HttpContext.RequestAborted),
             "Dağıtım kaydı silindi.",
             nameof(Dagitimlar));
+    }
 }

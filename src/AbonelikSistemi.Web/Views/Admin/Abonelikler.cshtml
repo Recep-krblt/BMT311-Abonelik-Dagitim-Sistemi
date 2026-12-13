@@ -12,15 +12,15 @@
     <div class="card-header">
         <h2 class="card-title">Abonelik Kayıtları (@Model.Count)</h2>
         <form method="get" class="filter-bar">
-            <input type="text" name="q" value="@arama" placeholder="Abone, paket veya bölge ara..." />
-            <select name="durum">
+            <input type="text" name="q" value="@arama" aria-label="Abone, paket veya bölge ara" placeholder="Abone, paket veya bölge ara..." />
+            <select name="durum" aria-label="Abonelik durumu filtresi">
                 <option value="">Tüm Durumlar</option>
                 @foreach (var d in new[] { "BEKLEMEDE", "AKTIF", "REDDEDILDI", "IPTAL", "SURESI_DOLDU" })
                 {
-                    <option value="@d" selected="@(seciliDurum == d)">@d</option>
+                    <option value="@d" selected="@(seciliDurum == d)">@UiHelper.DurumMetni(d)</option>
                 }
             </select>
-            <select name="bolgeId">
+            <select name="bolgeId" aria-label="Bölge filtresi">
                 <option value="">Tüm Bölgeler</option>
                 @foreach (var b in bolgeler)
                 {
@@ -28,84 +28,95 @@
                 }
             </select>
             <button type="submit" class="btn btn-secondary btn-sm">Filtrele</button>
+            @if (!string.IsNullOrWhiteSpace(arama) || !string.IsNullOrWhiteSpace(seciliDurum) || seciliBolge.HasValue)
+            {
+                <a asp-action="Abonelikler" class="btn btn-secondary btn-sm">Temizle</a>
+            }
         </form>
     </div>
 
-    <div class="table-wrap">
-        <table>
-            <thead>
-                <tr>
-                    <th>#</th>
-                    <th>Abone</th>
-                    <th>Bölge</th>
-                    <th>Paket</th>
-                    <th>Durum</th>
-                    <th>Tarihler</th>
-                    <th>Onaylayan / Not</th>
-                    <th>İşlemler</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var a in Model)
-                {
+    @if (Model.Count == 0)
+    {
+        <p class="empty-state">Eşleşen abonelik kaydı bulunamadı.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead>
                     <tr>
-                        <td class="tabular">#@a.AbonelikId</td>
-                        <td>
-                            <strong>@a.AboneAdSoyad</strong><br />
-                            <span style="font-size:12px; color:var(--ink-muted);">@a.AboneEposta</span>
-                        </td>
-                        <td>
-                            @a.Sehir / @a.BolgeAdi<br />
-                            <span class="tabular" style="font-size:12px; color:var(--ink-muted);">Kapasite: @a.AktifAboneSayisi / @a.MaksKapasite</span>
-                        </td>
-                        <td>
-                            @a.PaketAdi<br />
-                            <span style="font-size:12px; color:var(--ink-muted);">@a.Ucret.ToString("N2") ₺</span>
-                        </td>
-                        <td><span class="badge @UiHelper.AbonelikBadgeClass(a.Durum)">@a.Durum</span></td>
-                        <td class="tabular" style="font-size:12.5px;">
-                            Talep: @a.TalepTarihi.ToString("dd.MM.yyyy")<br />
-                            @if (a.BaslangicTarihi.HasValue)
-                            {
-                                <span>@a.BaslangicTarihi.Value.ToString("dd.MM.yyyy") - @a.BitisTarihi?.ToString("dd.MM.yyyy")</span>
-                            }
-                        </td>
-                        <td style="font-size:12.5px;">
-                            @a.OnaylayanAdSoyad
-                            @if (!string.IsNullOrWhiteSpace(a.RedNedeni))
-                            {
-                                <div style="color:var(--danger);">@a.RedNedeni</div>
-                            }
-                        </td>
-                        <td>
-                            <div style="display:flex; flex-direction:column; gap:5px;">
-                                @if (a.Durum == "BEKLEMEDE")
-                                {
-                                    <form asp-action="Onayla" method="post">
-                                        @Html.AntiForgeryToken()
-                                        <input type="hidden" name="abonelikId" value="@a.AbonelikId" />
-                                        <input type="hidden" name="returnAction" value="Abonelikler" />
-                                        <button type="submit" class="btn btn-primary btn-sm">Onayla</button>
-                                    </form>
-                                }
-                                @if (a.Durum is "BEKLEMEDE" or "AKTIF")
-                                {
-                                    <form asp-action="AbonelikIptal" method="post" onsubmit="return confirm('Abonelik iptal edilsin mi?');">
-                                        @Html.AntiForgeryToken()
-                                        <input type="hidden" name="abonelikId" value="@a.AbonelikId" />
-                                        <button type="submit" class="btn btn-secondary btn-sm">İptal Et</button>
-                                    </form>
-                                }
-                                <form asp-action="AbonelikSil" method="post" onsubmit="return confirm('Kayıt tamamen silinsin mi? (Log trigger tarafından korunur)');">
-                                    @Html.AntiForgeryToken()
-                                    <input type="hidden" name="abonelikId" value="@a.AbonelikId" />
-                                    <button type="submit" class="btn btn-outline-danger btn-sm">Sil</button>
-                                </form>
-                            </div>
-                        </td>
+                        <th>#</th>
+                        <th>Abone</th>
+                        <th>Bölge</th>
+                        <th>Paket</th>
+                        <th>Durum</th>
+                        <th>Tarihler</th>
+                        <th>Onaylayan / Not</th>
+                        <th>İşlemler</th>
                     </tr>
-                }
-            </tbody>
-        </table>
-    </div>
+                </thead>
+                <tbody>
+                    @foreach (var a in Model)
+                    {
+                        <tr>
+                            <td class="tabular">#@a.AbonelikId</td>
+                            <td>
+                                <strong>@a.AboneAdSoyad</strong><br />
+                                <span style="font-size:12px; color:var(--ink-muted);">@a.AboneEposta</span>
+                            </td>
+                            <td>
+                                @a.Sehir / @a.BolgeAdi<br />
+                                <span class="tabular" style="font-size:12px; color:var(--ink-muted);">Kapasite: @a.AktifAboneSayisi / @a.MaksKapasite</span>
+                            </td>
+                            <td>
+                                @a.PaketAdi<br />
+                                <span style="font-size:12px; color:var(--ink-muted);">@a.Ucret.ToString("N2") ₺</span>
+                            </td>
+                            <td><span class="badge @UiHelper.AbonelikBadgeClass(a.Durum)">@UiHelper.DurumMetni(a.Durum)</span></td>
+                            <td class="tabular" style="font-size:12.5px;">
+                                Talep: @a.TalepTarihi.ToString("dd.MM.yyyy")<br />
+                                @if (a.BaslangicTarihi.HasValue)
+                                {
+                                    <span>@a.BaslangicTarihi.Value.ToString("dd.MM.yyyy") - @a.BitisTarihi?.ToString("dd.MM.yyyy")</span>
+                                }
+                            </td>
+                            <td style="font-size:12.5px;">
+                                @a.OnaylayanAdSoyad
+                                @if (!string.IsNullOrWhiteSpace(a.RedNedeni))
+                                {
+                                    <div style="color:var(--danger);">@a.RedNedeni</div>
+                                }
+                            </td>
+                            <td>
+                                <div style="display:flex; flex-direction:column; gap:5px;">
+                                    @if (a.Durum == "BEKLEMEDE")
+                                    {
+                                        <form asp-action="Onayla" method="post">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="abonelikId" value="@a.AbonelikId" />
+                                            <input type="hidden" name="returnAction" value="Abonelikler" />
+                                            <button type="submit" class="btn btn-primary btn-sm">Onayla</button>
+                                        </form>
+                                    }
+                                    @if (a.Durum is "BEKLEMEDE" or "AKTIF")
+                                    {
+                                        <form asp-action="AbonelikIptal" method="post" data-confirm="Abonelik iptal edilsin mi?">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="abonelikId" value="@a.AbonelikId" />
+                                            <button type="submit" class="btn btn-secondary btn-sm">İptal Et</button>
+                                        </form>
+                                    }
+                                    <form asp-action="AbonelikSil" method="post" data-confirm="Kayıt tamamen silinsin mi? (Log trigger tarafından korunur)">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="abonelikId" value="@a.AbonelikId" />
+                                        <button type="submit" class="btn btn-outline-danger btn-sm">Sil</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
 </div>

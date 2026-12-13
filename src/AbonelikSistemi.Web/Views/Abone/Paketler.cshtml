@@ -1,4 +1,5 @@
 @model List<AbonelikSistemi.Web.Models.YayinPaket>
+@using AbonelikSistemi.Web.Helpers
 @{
     ViewData["Title"] = "Yayın & Kutu Paket Kataloğu";
     var adresler = ViewBag.Adresler as List<AbonelikSistemi.Web.Models.Adres> ?? [];
@@ -10,7 +11,7 @@
 
 @if (adresler.Count == 0)
 {
-    <div class="alert alert-error">
+    <div class="alert alert-error" role="alert">
         Abonelik talebi oluşturabilmek için önce <a asp-action="Adresler" style="font-weight:700; text-decoration:underline;">Adreslerim</a> sayfasından teslimat adresi eklemelisiniz.
     </div>
 }
@@ -19,73 +20,84 @@
     <div class="card-header">
         <h2 class="card-title">Aktif Paketler (@Model.Count)</h2>
         <form method="get" class="filter-bar">
-            <input type="text" name="q" value="@arama" placeholder="Paket adı veya açıklama ara..." />
-            <select name="tur">
+            <input type="text" name="q" value="@arama" aria-label="Paket adı veya açıklama ara" placeholder="Paket adı veya açıklama ara..." />
+            <select name="tur" aria-label="Yayın türü filtresi">
                 <option value="">Tüm Türler</option>
-                <option value="GAZETE" selected="@(tur == "GAZETE")">GAZETE</option>
-                <option value="DERGI" selected="@(tur == "DERGI")">DERGI</option>
-                <option value="KUTU" selected="@(tur == "KUTU")">KUTU</option>
+                <option value="GAZETE" selected="@(tur == "GAZETE")">@UiHelper.TurMetni("GAZETE")</option>
+                <option value="DERGI" selected="@(tur == "DERGI")">@UiHelper.TurMetni("DERGI")</option>
+                <option value="KUTU" selected="@(tur == "KUTU")">@UiHelper.TurMetni("KUTU")</option>
             </select>
-            <select name="periyot">
+            <select name="periyot" aria-label="Dağıtım periyodu filtresi">
                 <option value="">Tüm Periyotlar</option>
-                <option value="GUNLUK" selected="@(periyot == "GUNLUK")">GUNLUK</option>
-                <option value="HAFTALIK" selected="@(periyot == "HAFTALIK")">HAFTALIK</option>
-                <option value="AYLIK" selected="@(periyot == "AYLIK")">AYLIK</option>
+                <option value="GUNLUK" selected="@(periyot == "GUNLUK")">@UiHelper.PeriyotMetni("GUNLUK")</option>
+                <option value="HAFTALIK" selected="@(periyot == "HAFTALIK")">@UiHelper.PeriyotMetni("HAFTALIK")</option>
+                <option value="AYLIK" selected="@(periyot == "AYLIK")">@UiHelper.PeriyotMetni("AYLIK")</option>
             </select>
             <button type="submit" class="btn btn-secondary btn-sm">Filtrele</button>
+            @if (!string.IsNullOrWhiteSpace(arama) || !string.IsNullOrWhiteSpace(tur) || !string.IsNullOrWhiteSpace(periyot))
+            {
+                <a asp-action="Paketler" class="btn btn-secondary btn-sm">Temizle</a>
+            }
         </form>
     </div>
 
-    <div class="table-wrap">
-        <table>
-            <thead>
-                <tr>
-                    <th>Paket</th>
-                    <th>Tür / Periyot</th>
-                    <th>Süre</th>
-                    <th>Ücret</th>
-                    <th>Talep Oluştur</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var p in Model)
-                {
+    @if (Model.Count == 0)
+    {
+        <p class="empty-state">Eşleşen aktif paket bulunamadı.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead>
                     <tr>
-                        <td>
-                            <strong>@p.PaketAdi</strong><br />
-                            <span style="font-size:12.5px; color:var(--ink-muted);">@p.Aciklama</span>
-                        </td>
-                        <td>@p.YayinTuru · @p.DagitimPeriyodu</td>
-                        <td class="tabular">@p.AbonelikSuresiGun gün</td>
-                        <td class="tabular"><strong>@p.Ucret.ToString("N2") ₺</strong></td>
-                        <td>
-                            @if (adresler.Count > 0)
-                            {
-                                <form asp-action="TalepOlustur" method="post" style="display:flex; gap:8px; align-items:center;">
-                                    @Html.AntiForgeryToken()
-                                    <input type="hidden" name="paketId" value="@p.PaketId" />
-                                    <select name="adresId" style="min-width:210px;">
-                                        @foreach (var a in adresler)
-                                        {
-                                            var capTxt = bolgeler.TryGetValue(a.BolgeId, out var b)
-                                                ? $" ({b.AktifAboneSayisi}/{b.MaksKapasite})"
-                                                : "";
-                                            <option value="@a.AdresId" selected="@a.VarsayilanMi">
-                                                @a.AdresBasligi — @a.Sehir / @a.BolgeAdi@capTxt
-                                            </option>
-                                        }
-                                    </select>
-                                    <button type="submit" class="btn btn-primary btn-sm">Abone Ol</button>
-                                </form>
-                            }
-                            else
-                            {
-                                <a asp-action="Adresler" class="btn btn-secondary btn-sm">Önce Adres Ekle</a>
-                            }
-                        </td>
+                        <th>Paket</th>
+                        <th>Tür / Periyot</th>
+                        <th>Süre</th>
+                        <th>Ücret</th>
+                        <th>Talep Oluştur</th>
                     </tr>
-                }
-            </tbody>
-        </table>
-    </div>
+                </thead>
+                <tbody>
+                    @foreach (var p in Model)
+                    {
+                        <tr>
+                            <td>
+                                <strong>@p.PaketAdi</strong><br />
+                                <span style="font-size:12.5px; color:var(--ink-muted);">@p.Aciklama</span>
+                            </td>
+                            <td>@UiHelper.TurMetni(p.YayinTuru) · @UiHelper.PeriyotMetni(p.DagitimPeriyodu)</td>
+                            <td class="tabular">@p.AbonelikSuresiGun gün</td>
+                            <td class="tabular"><strong>@p.Ucret.ToString("N2") ₺</strong></td>
+                            <td>
+                                @if (adresler.Count > 0)
+                                {
+                                    <form asp-action="TalepOlustur" method="post" class="inline-action-form">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="paketId" value="@p.PaketId" />
+                                        <select name="adresId" class="inline-edit-form" aria-label="Teslimat adresi seçimi">
+                                            @foreach (var a in adresler)
+                                            {
+                                                var capTxt = bolgeler.TryGetValue(a.BolgeId, out var b)
+                                                    ? $" ({b.AktifAboneSayisi}/{b.MaksKapasite})"
+                                                    : "";
+                                                <option value="@a.AdresId" selected="@a.VarsayilanMi">
+                                                    @a.AdresBasligi — @a.Sehir / @a.BolgeAdi@capTxt
+                                                </option>
+                                            }
+                                        </select>
+                                        <button type="submit" class="btn btn-primary btn-sm">Abone Ol</button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <a asp-action="Adresler" class="btn btn-secondary btn-sm">Önce Adres Ekle</a>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
 </div>

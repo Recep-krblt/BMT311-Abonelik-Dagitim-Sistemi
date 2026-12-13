@@ -10,7 +10,9 @@ public sealed class AbonelikRepository(DbConnectionFactory db)
         string? arama = null,
         string? durum = null,
         int? bolgeId = null,
-        int? aboneId = null)
+        int? aboneId = null,
+        int? limit = null,
+        CancellationToken ct = default)
     {
         const string sql = """
             SELECT abonelik_id, abone_id, abone_ad_soyad, abone_eposta, adres_id, adres_basligi,
@@ -26,75 +28,75 @@ public sealed class AbonelikRepository(DbConnectionFactory db)
                    OR LOWER(paket_adi) LIKE @desen
                    OR LOWER(bolge_adi) LIKE @desen
                    OR LOWER(sehir) LIKE @desen)
-            ORDER BY CASE WHEN durum = 'BEKLEMEDE' THEN 0 ELSE 1 END, talep_tarihi DESC;
+            ORDER BY CASE WHEN durum = 'BEKLEMEDE' THEN 0 ELSE 1 END, talep_tarihi DESC
+            LIMIT @limit;
             """;
 
-        var term = arama?.Trim().ToLowerInvariant() ?? string.Empty;
-        await using var conn = await db.OpenConnectionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.AddNullableInt("aboneId", aboneId);
         cmd.AddNullableInt("bolgeId", bolgeId);
         cmd.Parameters.AddWithValue("durum", durum?.Trim() ?? string.Empty);
-        cmd.Parameters.AddWithValue("arama", term);
-        cmd.Parameters.AddWithValue("desen", $"%{term}%");
+        cmd.AddSearchFilter(arama);
+        cmd.AddNullableInt("limit", limit);
 
         var list = new List<AbonelikDetay>();
-        await using var reader = await cmd.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
         {
             list.Add(MapDetay(reader));
         }
         return list;
     }
 
-    public async Task TalepOlusturAsync(int kullaniciId, int adresId, int paketId)
+    public async Task TalepOlusturAsync(int kullaniciId, int adresId, int paketId, CancellationToken ct = default)
     {
         const string sql = "CALL sp_abonelik_talep_olustur(@kullaniciId, @adresId, @paketId);";
-        await using var conn = await db.OpenConnectionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("kullaniciId", kullaniciId);
         cmd.Parameters.AddWithValue("adresId", adresId);
         cmd.Parameters.AddWithValue("paketId", paketId);
-        await cmd.ExecuteNonQueryAsync();
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 
-    public async Task OnaylaVeyaReddetAsync(int abonelikId, int yoneticiId, bool onayla, string? redNedeni = null)
+    public async Task OnaylaVeyaReddetAsync(int abonelikId, int yoneticiId, bool onayla, string? redNedeni = null, CancellationToken ct = default)
     {
         const string sql = "CALL sp_abonelik_onayla(@abonelikId, @yoneticiId, @onayla, @redNedeni);";
-        await using var conn = await db.OpenConnectionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("abonelikId", abonelikId);
         cmd.Parameters.AddWithValue("yoneticiId", yoneticiId);
         cmd.Parameters.AddWithValue("onayla", onayla);
         cmd.AddNullableVarchar("redNedeni", redNedeni);
-        await cmd.ExecuteNonQueryAsync();
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 
-    public async Task IptalEtAsync(int abonelikId, int isteyenKullaniciId)
+    public async Task IptalEtAsync(int abonelikId, int isteyenKullaniciId, CancellationToken ct = default)
     {
         const string sql = "CALL sp_abonelik_iptal(@abonelikId, @isteyenId);";
-        await using var conn = await db.OpenConnectionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("abonelikId", abonelikId);
         cmd.Parameters.AddWithValue("isteyenId", isteyenKullaniciId);
-        await cmd.ExecuteNonQueryAsync();
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 
-    public async Task SuresiDolanlariGuncelleAsync()
+    public async Task SuresiDolanlariGuncelleAsync(CancellationToken ct = default)
     {
         const string sql = "CALL sp_suresi_dolanlari_guncelle();";
-        await using var conn = await db.OpenConnectionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
-        await cmd.ExecuteNonQueryAsync();
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 
-    public async Task DeleteAsync(int abonelikId)
+    public async Task DeleteAsync(int abonelikId, CancellationToken ct = default)
     {
         const string sql = "DELETE FROM abonelikler WHERE abonelik_id = @id;";
-        await using var conn = await db.OpenConnectionAsync();
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("id", abonelikId);
-        await cmd.ExecuteNonQueryAsync();
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 
     private static AbonelikDetay MapDetay(NpgsqlDataReader r) => new()
@@ -118,8 +120,8 @@ public sealed class AbonelikRepository(DbConnectionFactory db)
         Ucret = r.GetDecimal(16),
         Durum = r.GetString(17),
         TalepTarihi = r.GetDateTime(18),
-        BaslangicTarihi = r.IsDBNull(19) ? null : DateOnly.FromDateTime(r.GetDateTime(19)),
-        BitisTarihi = r.IsDBNull(20) ? null : DateOnly.FromDateTime(r.GetDateTime(20)),
+        BaslangicTarihi = r.IsDBNull(19) ? null : r.GetFieldValue<DateOnly>(19),
+        BitisTarihi = r.IsDBNull(20) ? null : r.GetFieldValue<DateOnly>(20),
         RedNedeni = r.IsDBNull(21) ? null : r.GetString(21),
         OnaylayanId = r.IsDBNull(22) ? null : r.GetInt32(22),
         OnaylayanAdSoyad = r.GetString(23)

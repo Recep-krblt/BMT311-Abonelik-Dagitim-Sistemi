@@ -11,12 +11,12 @@
 
         @if (TempData["Success"] is string ok)
         {
-            <div class="alert alert-success">@ok</div>
+            <div class="alert alert-success" role="status">@ok</div>
         }
 
         @if (!ViewData.ModelState.IsValid)
         {
-            <div class="alert alert-error validation-summary-errors">
+            <div class="alert alert-error validation-summary-errors" role="alert">
                 <div asp-validation-summary="All"></div>
             </div>
         }
@@ -32,7 +32,7 @@
 
             <div>
                 <label class="field-label" asp-for="Sifre">Şifre</label>
-                <input asp-for="Sifre" type="password" autocomplete="current-password" placeholder="••••••••" required />
+                <input asp-for="Sifre" type="password" autocomplete="current-password" maxlength="72" placeholder="••••••••" required />
             </div>
 
             <button type="submit" class="btn btn-primary" style="width:100%; margin-top:4px;">Giriş Yap</button>
@@ -52,3 +52,7 @@
         }
     </div>
 </div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

@@ -10,15 +10,19 @@
     <div class="card-header">
         <h2 class="card-title">Gönderilerim (@Model.Count)</h2>
         <form method="get" class="filter-bar">
-            <input type="text" name="q" value="@arama" placeholder="Paket veya bölge ara..." />
-            <select name="durum">
+            <input type="text" name="q" value="@arama" aria-label="Paket veya bölge ara" placeholder="Paket veya bölge ara..." />
+            <select name="durum" aria-label="Teslim durumu filtresi">
                 <option value="">Tüm Durumlar</option>
                 @foreach (var d in new[] { "HAZIRLANIYOR", "DAGITIMDA", "TESLIM_EDILDI", "IPTAL" })
                 {
-                    <option value="@d" selected="@(seciliDurum == d)">@d</option>
+                    <option value="@d" selected="@(seciliDurum == d)">@UiHelper.DurumMetni(d)</option>
                 }
             </select>
             <button type="submit" class="btn btn-secondary btn-sm">Filtrele</button>
+            @if (!string.IsNullOrWhiteSpace(arama) || !string.IsNullOrWhiteSpace(seciliDurum))
+            {
+                <a asp-action="Dagitimlarim" class="btn btn-secondary btn-sm">Temizle</a>
+            }
         </form>
     </div>
 
@@ -48,7 +52,7 @@
                             <td><strong>@d.PaketAdi</strong></td>
                             <td>@d.BolgeTamAd — @d.AcikAdres</td>
                             <td class="tabular">@d.DagitimTarihi.ToString("dd.MM.yyyy")</td>
-                            <td><span class="badge @UiHelper.DagitimBadgeClass(d.TeslimDurumu)">@d.TeslimDurumu</span></td>
+                            <td><span class="badge @UiHelper.DagitimBadgeClass(d.TeslimDurumu)">@UiHelper.DurumMetni(d.TeslimDurumu)</span></td>
                             <td>@(d.Notlar ?? "-")</td>
                         </tr>
                     }

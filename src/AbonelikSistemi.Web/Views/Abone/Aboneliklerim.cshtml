@@ -10,15 +10,19 @@
     <div class="card-header">
         <h2 class="card-title">Abonelik Taleplerim &amp; Aktif Abonelikler (@Model.Count)</h2>
         <form method="get" class="filter-bar">
-            <input type="text" name="q" value="@arama" placeholder="Paket veya bölge ara..." />
-            <select name="durum">
+            <input type="text" name="q" value="@arama" aria-label="Paket veya bölge ara" placeholder="Paket veya bölge ara..." />
+            <select name="durum" aria-label="Abonelik durumu filtresi">
                 <option value="">Tüm Durumlar</option>
                 @foreach (var d in new[] { "BEKLEMEDE", "AKTIF", "REDDEDILDI", "IPTAL", "SURESI_DOLDU" })
                 {
-                    <option value="@d" selected="@(seciliDurum == d)">@d</option>
+                    <option value="@d" selected="@(seciliDurum == d)">@UiHelper.DurumMetni(d)</option>
                 }
             </select>
             <button type="submit" class="btn btn-secondary btn-sm">Filtrele</button>
+            @if (!string.IsNullOrWhiteSpace(arama) || !string.IsNullOrWhiteSpace(seciliDurum))
+            {
+                <a asp-action="Aboneliklerim" class="btn btn-secondary btn-sm">Temizle</a>
+            }
         </form>
     </div>
 
@@ -48,13 +52,13 @@
                             <td class="tabular">#@a.AbonelikId</td>
                             <td>
                                 <strong>@a.PaketAdi</strong><br />
-                                <span style="font-size:12px; color:var(--ink-muted);">@a.YayinTuru · @a.DagitimPeriyodu · @a.Ucret.ToString("N2") ₺</span>
+                                <span style="font-size:12px; color:var(--ink-muted);">@UiHelper.TurMetni(a.YayinTuru) · @UiHelper.PeriyotMetni(a.DagitimPeriyodu) · @a.Ucret.ToString("N2") ₺</span>
                             </td>
                             <td>
                                 <strong>@a.AdresBasligi</strong> (@a.Sehir / @a.BolgeAdi)<br />
                                 <span style="font-size:12px; color:var(--ink-muted);">@a.AcikAdres</span>
                             </td>
-                            <td><span class="badge @UiHelper.AbonelikBadgeClass(a.Durum)">@a.Durum</span></td>
+                            <td><span class="badge @UiHelper.AbonelikBadgeClass(a.Durum)">@UiHelper.DurumMetni(a.Durum)</span></td>
                             <td class="tabular" style="font-size:12.5px;">
                                 Talep: @a.TalepTarihi.ToString("dd.MM.yyyy")<br />
                                 @if (a.BaslangicTarihi.HasValue)
@@ -66,7 +70,7 @@
                             <td>
                                 @if (a.Durum is "BEKLEMEDE" or "AKTIF")
                                 {
-                                    <form asp-action="IptalEt" method="post" onsubmit="return confirm('Aboneliğinizi iptal etmek istediğinize emin misiniz?');">
+                                    <form asp-action="IptalEt" method="post" data-confirm="Aboneliğinizi iptal etmek istediğinize emin misiniz?">
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="abonelikId" value="@a.AbonelikId" />
                                         <button type="submit" class="btn btn-outline-danger btn-sm">İptal Et</button>

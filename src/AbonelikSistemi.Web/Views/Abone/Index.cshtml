@@ -63,9 +63,9 @@
                     {
                         <tr>
                             <td class="tabular">#@a.AbonelikId</td>
-                            <td><strong>@a.PaketAdi</strong> (@a.YayinTuru)</td>
+                            <td><strong>@a.PaketAdi</strong> (@UiHelper.TurMetni(a.YayinTuru))</td>
                             <td>@a.Sehir / @a.BolgeAdi</td>
-                            <td><span class="badge @UiHelper.AbonelikBadgeClass(a.Durum)">@a.Durum</span></td>
+                            <td><span class="badge @UiHelper.AbonelikBadgeClass(a.Durum)">@UiHelper.DurumMetni(a.Durum)</span></td>
                             <td class="tabular">@a.TalepTarihi.ToString("dd.MM.yyyy")</td>
                         </tr>
                     }

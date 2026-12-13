@@ -74,7 +74,7 @@
                             </td>
                             <td>
                                 @item.PaketAdi<br />
-                                <span style="font-size:12px; color:var(--ink-muted);">@item.YayinTuru · @item.DagitimPeriyodu</span>
+                                <span style="font-size:12px; color:var(--ink-muted);">@UiHelper.TurMetni(item.YayinTuru) · @UiHelper.PeriyotMetni(item.DagitimPeriyodu)</span>
                             </td>
                             <td class="tabular" style="font-size:12.5px;">
                                 @item.TalepTarihi.ToString("dd.MM.yyyy")<br />
@@ -89,10 +89,10 @@
                                     </form>
                                     <details class="inline-edit">
                                         <summary>Reddet</summary>
-                                        <form asp-action="Reddet" method="post" style="display:flex; gap:6px; align-items:center;">
+                                        <form asp-action="Reddet" method="post" class="inline-action-form">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="abonelikId" value="@item.AbonelikId" />
-                                            <input type="text" name="redNedeni" placeholder="Red nedeni..." style="min-width:160px;" />
+                                            <input type="text" name="redNedeni" aria-label="Red nedeni" placeholder="Red nedeni..." />
                                             <button type="submit" class="btn btn-danger btn-sm">Gönder</button>
                                         </form>
                                     </details>
@@ -111,34 +111,41 @@
         <h2 class="card-title">Bölgesel Kapasite Durumu (Trigger ile Anlık Güncellenir)</h2>
         <a asp-action="Bolgeler" class="btn btn-secondary btn-sm">Bölgeleri Yönet</a>
     </div>
-    <div class="table-wrap">
-        <table>
-            <thead>
-                <tr>
-                    <th>Şehir</th>
-                    <th>Bölge</th>
-                    <th>Aktif / Maksimum</th>
-                    <th>Doluluk</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var b in Model.Bolgeler)
-                {
+    @if (Model.Bolgeler.Count == 0)
+    {
+        <p class="empty-state">Henüz tanımlı bölge bulunmuyor.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead>
                     <tr>
-                        <td>@b.Sehir</td>
-                        <td><strong>@b.BolgeAdi</strong></td>
-                        <td class="tabular">@b.AktifAboneSayisi / @b.MaksKapasite (Kalan: @b.KalanKapasite)</td>
-                        <td>
-                            <div class="cap-wrap">
-                                <div class="cap-meta"><span>%@b.DolulukYuzdesi</span></div>
-                                <div class="cap-track">
-                                    <div class="@UiHelper.CapacityFillClass(b.DolulukYuzdesi)" style="width:@Math.Min(100m, b.DolulukYuzdesi).ToString(System.Globalization.CultureInfo.InvariantCulture)%"></div>
-                                </div>
-                            </div>
-                        </td>
+                        <th>Şehir</th>
+                        <th>Bölge</th>
+                        <th>Aktif / Maksimum</th>
+                        <th>Doluluk</th>
                     </tr>
-                }
-            </tbody>
-        </table>
-    </div>
+                </thead>
+                <tbody>
+                    @foreach (var b in Model.Bolgeler)
+                    {
+                        <tr>
+                            <td>@b.Sehir</td>
+                            <td><strong>@b.BolgeAdi</strong></td>
+                            <td class="tabular">@b.AktifAboneSayisi / @b.MaksKapasite (Kalan: @b.KalanKapasite)</td>
+                            <td>
+                                <div class="cap-wrap">
+                                    <div class="cap-meta"><span>%@b.DolulukYuzdesi</span></div>
+                                    <div class="cap-track" aria-hidden="true">
+                                        <div class="@UiHelper.CapacityFillClass(b.DolulukYuzdesi)" style="width:@Math.Min(100m, b.DolulukYuzdesi).ToString(System.Globalization.CultureInfo.InvariantCulture)%"></div>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
 </div>

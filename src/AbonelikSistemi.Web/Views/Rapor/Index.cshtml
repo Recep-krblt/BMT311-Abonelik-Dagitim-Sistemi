@@ -8,9 +8,9 @@
     <div class="card-header">
         <h2 class="card-title">Sorgu &amp; Rapor Filtreleme</h2>
         <form method="get" class="filter-bar">
-            <input type="text" name="q" value="@Model.Arama" placeholder="Şehir, bölge veya paket ara..." />
-            <input type="number" name="abonelikId" value="@Model.LogAbonelikId" placeholder="Abonelik ID (log)" style="width:140px;" />
-            <select name="islemTipi">
+            <input type="text" name="q" value="@Model.Arama" aria-label="Şehir, bölge veya paket ara" placeholder="Şehir, bölge veya paket ara..." />
+            <input type="number" name="abonelikId" value="@Model.LogAbonelikId" aria-label="Abonelik ID" placeholder="Abonelik ID (log)" />
+            <select name="islemTipi" aria-label="Log işlem tipi filtresi">
                 <option value="">Tüm Log İşlemleri</option>
                 <option value="INSERT" selected="@(Model.IslemTipi == "INSERT")">INSERT</option>
                 <option value="UPDATE" selected="@(Model.IslemTipi == "UPDATE")">UPDATE</option>
@@ -26,40 +26,47 @@
     <div class="card-header">
         <h2 class="card-title">Rapor 1: Bölgelere Göre Aktif Abone Sayısı ve Doluluk Oranı (vw_bolge_doluluk_raporu)</h2>
     </div>
-    <div class="table-wrap">
-        <table>
-            <thead>
-                <tr>
-                    <th>Şehir</th>
-                    <th>Bölge</th>
-                    <th>Aktif Abone</th>
-                    <th>Maks. Kapasite</th>
-                    <th>Kalan Kapasite</th>
-                    <th>Doluluk</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var b in Model.BolgeDoluluklari)
-                {
+    @if (Model.BolgeDoluluklari.Count == 0)
+    {
+        <p class="empty-state">Eşleşen bölge doluluk kaydı bulunamadı.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead>
                     <tr>
-                        <td>@b.Sehir</td>
-                        <td><strong>@b.BolgeAdi</strong></td>
-                        <td class="tabular">@b.AktifAboneSayisi</td>
-                        <td class="tabular">@b.MaksKapasite</td>
-                        <td class="tabular">@b.KalanKapasite</td>
-                        <td>
-                            <div class="cap-wrap">
-                                <div class="cap-meta"><span>%@b.DolulukYuzdesi</span></div>
-                                <div class="cap-track">
-                                    <div class="@UiHelper.CapacityFillClass(b.DolulukYuzdesi)" style="width:@Math.Min(100m, b.DolulukYuzdesi).ToString(System.Globalization.CultureInfo.InvariantCulture)%"></div>
-                                </div>
-                            </div>
-                        </td>
+                        <th>Şehir</th>
+                        <th>Bölge</th>
+                        <th>Aktif Abone</th>
+                        <th>Maks. Kapasite</th>
+                        <th>Kalan Kapasite</th>
+                        <th>Doluluk</th>
                     </tr>
-                }
-            </tbody>
-        </table>
-    </div>
+                </thead>
+                <tbody>
+                    @foreach (var b in Model.BolgeDoluluklari)
+                    {
+                        <tr>
+                            <td>@b.Sehir</td>
+                            <td><strong>@b.BolgeAdi</strong></td>
+                            <td class="tabular">@b.AktifAboneSayisi</td>
+                            <td class="tabular">@b.MaksKapasite</td>
+                            <td class="tabular">@b.KalanKapasite</td>
+                            <td>
+                                <div class="cap-wrap">
+                                    <div class="cap-meta"><span>%@b.DolulukYuzdesi</span></div>
+                                    <div class="cap-track" aria-hidden="true">
+                                        <div class="@UiHelper.CapacityFillClass(b.DolulukYuzdesi)" style="width:@Math.Min(100m, b.DolulukYuzdesi).ToString(System.Globalization.CultureInfo.InvariantCulture)%"></div>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
 </div>
 
 <div class="card">
@@ -89,7 +96,7 @@
                         <tr>
                             <td><strong>@r.Sehir</strong> / @r.BolgeAdi</td>
                             <td>@r.PaketAdi</td>
-                            <td>@r.YayinTuru · @r.DagitimPeriyodu</td>
+                            <td>@UiHelper.TurMetni(r.YayinTuru) · @UiHelper.PeriyotMetni(r.DagitimPeriyodu)</td>
                             <td class="tabular"><strong>@r.AktifAdet</strong></td>
                             <td class="tabular">@r.ToplamPaketTutari.ToString("N2") ₺</td>
                         </tr>
@@ -104,31 +111,38 @@
     <div class="card-header">
         <h2 class="card-title">Rapor 3: Abonelik Durum Değişim Logları (trg_abonelik_durum_ve_log)</h2>
     </div>
-    <div class="table-wrap">
-        <table>
-            <thead>
-                <tr>
-                    <th>Log ID</th>
-                    <th>Abonelik ID</th>
-                    <th>İşlem Tipi</th>
-                    <th>Eski Durum</th>
-                    <th>Yeni Durum</th>
-                    <th>Zaman</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var log in Model.Loglar)
-                {
+    @if (Model.Loglar.Count == 0)
+    {
+        <p class="empty-state">Eşleşen trigger denetim logu bulunamadı.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead>
                     <tr>
-                        <td class="tabular">#@log.LogId</td>
-                        <td class="tabular">#@log.AbonelikId</td>
-                        <td><span class="badge badge-dagitim">@log.IslemTipi</span></td>
-                        <td>@(log.EskiDurum ?? "-")</td>
-                        <td>@(log.YeniDurum ?? "-")</td>
-                        <td class="tabular">@log.LogZamani.ToString("dd.MM.yyyy HH:mm:ss")</td>
+                        <th>Log ID</th>
+                        <th>Abonelik ID</th>
+                        <th>İşlem Tipi</th>
+                        <th>Eski Durum</th>
+                        <th>Yeni Durum</th>
+                        <th>Zaman</th>
                     </tr>
-                }
-            </tbody>
-        </table>
-    </div>
+                </thead>
+                <tbody>
+                    @foreach (var log in Model.Loglar)
+                    {
+                        <tr>
+                            <td class="tabular">#@log.LogId</td>
+                            <td class="tabular">#@log.AbonelikId</td>
+                            <td><span class="badge badge-dagitim">@log.IslemTipi</span></td>
+                            <td>@(string.IsNullOrWhiteSpace(log.EskiDurum) ? "-" : UiHelper.DurumMetni(log.EskiDurum))</td>
+                            <td>@(string.IsNullOrWhiteSpace(log.YeniDurum) ? "-" : UiHelper.DurumMetni(log.YeniDurum))</td>
+                            <td class="tabular">@log.LogZamani.ToString("dd.MM.yyyy HH:mm:ss")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
 </div>
