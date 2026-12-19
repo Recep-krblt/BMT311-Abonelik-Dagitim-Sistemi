@@ -4,7 +4,7 @@ BMT-311 Veritabanı Yönetim Sistemleri dersi kapsamında **C# (.NET 9 ASP.NET C
 
 ## Özellikler
 - **Kullanıcı Giriş Paneli & Rol Bazlı Yetkilendirme (RBAC):** `YONETICI` ve `ABONE` rolleri, `BCrypt` (`workFactor = 12`) şifre doğrulaması ve `HttpOnly` çerez oturumu.
-- **Tam CRUD & Arama:** Bölgeler, Yayın/Kutu Paketleri, Kullanıcılar, Adresler, Abonelikler ve Dağıtım Kayıtları için ekleme, listeleme, güncelleme, silme ve parametreli arama/filtreleme.
+- **Tam CRUD & Arama:** Bölgeler, Yayın/Kutu Paketleri, Kullanıcılar, Adresler (Yönetici ve Abone panellerinde), Abonelikler ve Dağıtım Kayıtları (tarih, teslim durumu ve not dahil) için ekleme, listeleme, güncelleme, silme ve parametreli arama/filtreleme.
 - **Veritabanı Katmanı (`db/`):**
   - `01_schema.sql`: 3NF uyumlu 8 tablo, `CHECK` ve kısmi `UNIQUE` kısıtları, arama indeksleri.
   - `02_procedures_triggers.sql`:

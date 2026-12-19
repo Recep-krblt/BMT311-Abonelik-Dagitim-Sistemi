@@ -13,6 +13,7 @@ public sealed class AdminController(
     BolgeRepository bolgeRepo,
     PaketRepository paketRepo,
     KullaniciRepository kullaniciRepo,
+    AdresRepository adresRepo,
     DagitimRepository dagitimRepo) : BaseAppController
 {
     [HttpGet]
@@ -313,6 +314,76 @@ public sealed class AdminController(
             nameof(Kullanicilar));
     }
 
+    // --- ADRESLER CRUD + ARAMA ---
+    [HttpGet]
+    public async Task<IActionResult> Adresler(string? q)
+    {
+        var ct = HttpContext.RequestAborted;
+        ViewBag.Arama = q;
+
+        var kullanicilarTask = kullaniciRepo.SearchAsync(limit: 200, ct: ct);
+        var bolgelerTask = bolgeRepo.SearchAsync(ct: ct);
+        var adreslerTask = adresRepo.SearchAsync(arama: q, ct: ct);
+        await Task.WhenAll(kullanicilarTask, bolgelerTask, adreslerTask);
+
+        ViewBag.Kullanicilar = kullanicilarTask.Result;
+        ViewBag.Bolgeler = bolgelerTask.Result;
+        return View(adreslerTask.Result);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public Task<IActionResult> AdresEkle(int kullaniciId, int bolgeId, string? adresBasligi, string? acikAdres, string? postaKodu, bool varsayilanMi)
+    {
+        if (kullaniciId <= 0 || bolgeId <= 0 || string.IsNullOrWhiteSpace(adresBasligi) || string.IsNullOrWhiteSpace(acikAdres))
+        {
+            return Task.FromResult(RedirectWithError("Kullanıcı, bölge, adres başlığı ve açık adres alanları zorunludur.", nameof(Adresler)));
+        }
+
+        return RunDbMutationAsync(
+            () => adresRepo.CreateAsync(kullaniciId, bolgeId, adresBasligi, acikAdres, postaKodu, varsayilanMi, HttpContext.RequestAborted),
+            "Teslimat adresi eklendi.",
+            nameof(Adresler));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public Task<IActionResult> AdresGuncelle(int adresId, int bolgeId, string? adresBasligi, string? acikAdres, string? postaKodu, bool varsayilanMi)
+    {
+        if (adresId <= 0 || bolgeId <= 0 || string.IsNullOrWhiteSpace(adresBasligi) || string.IsNullOrWhiteSpace(acikAdres))
+        {
+            return Task.FromResult(RedirectWithError("Adres, bölge, adres başlığı ve açık adres alanları zorunludur.", nameof(Adresler)));
+        }
+
+        return RunDbMutationAsync(
+            async () =>
+            {
+                var updated = await adresRepo.UpdateAsync(adresId, ownerKullaniciId: null, bolgeId, adresBasligi, acikAdres, postaKodu, varsayilanMi, HttpContext.RequestAborted);
+                if (!updated) throw new ArgumentException("Güncellenecek adres bulunamadı.");
+            },
+            "Adres bilgileri güncellendi.",
+            nameof(Adresler));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public Task<IActionResult> AdresSil(int adresId)
+    {
+        if (adresId <= 0)
+        {
+            return Task.FromResult(RedirectWithError("Geçerli bir adres seçilmesi zorunludur.", nameof(Adresler)));
+        }
+
+        return RunDbMutationAsync(
+            async () =>
+            {
+                var deleted = await adresRepo.DeleteAsync(adresId, ownerKullaniciId: null, HttpContext.RequestAborted);
+                if (!deleted) throw new ArgumentException("Silinecek adres bulunamadı.");
+            },
+            "Adres silindi.",
+            nameof(Adresler));
+    }
+
     // --- ABONELİKLER YÖNETİMİ ---
     [HttpGet]
     public async Task<IActionResult> Abonelikler(string? q, string? durum, int? bolgeId)
@@ -393,16 +464,21 @@ public sealed class AdminController(
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public Task<IActionResult> DagitimGuncelle(int dagitimId, string? teslimDurumu, string? notlar)
+    public Task<IActionResult> DagitimGuncelle(int dagitimId, DateOnly? dagitimTarihi, string? teslimDurumu, string? notlar)
     {
         if (dagitimId <= 0 || string.IsNullOrWhiteSpace(teslimDurumu))
         {
             return Task.FromResult(RedirectWithError("Dağıtım kaydı ve teslim durumu alanları zorunludur.", nameof(Dagitimlar)));
         }
 
+        if (dagitimTarihi.HasValue && dagitimTarihi.Value == default)
+        {
+            return Task.FromResult(RedirectWithError("Geçerli bir dağıtım tarihi girilmelidir.", nameof(Dagitimlar)));
+        }
+
         return RunDbMutationAsync(
-            () => dagitimRepo.UpdateStatusAsync(dagitimId, teslimDurumu, notlar, HttpContext.RequestAborted),
-            "Dağıtım teslim durumu güncellendi.",
+            () => dagitimRepo.UpdateStatusAsync(dagitimId, teslimDurumu, notlar, HttpContext.RequestAborted, dagitimTarihi),
+            "Dağıtım kaydı güncellendi.",
             nameof(Dagitimlar));
     }
 

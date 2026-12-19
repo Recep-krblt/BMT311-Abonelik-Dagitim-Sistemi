@@ -337,9 +337,10 @@ def build_report():
     )
     add_body(
         doc,
-        "Yönetim paneli üzerinden bölgeler, yayın paketleri, kullanıcılar, abonelikler ve dağıtım kayıtları için ekleme, listeleme, "
-        "güncelleme, silme ve parametreli arama işlemleri gerçekleştirilir. Abonelik durumu her değiştiğinde tetikleyici mekanizması "
-        "ilgili bölgenin aktif abone sayacını günceller ve değiştirilemeyen denetim günlüğüne kayıt düşer."
+        "Yönetim paneli üzerinden bölgeler, yayın paketleri, kullanıcılar, adresler, abonelikler ve dağıtım kayıtları "
+        "(tarih, teslim durumu ve not dahil) için ekleme, listeleme, güncelleme, silme ve parametreli arama işlemleri "
+        "gerçekleştirilir. Abonelik durumu her değiştiğinde tetikleyici mekanizması ilgili bölgenin aktif abone sayacını "
+        "günceller ve değiştirilemeyen denetim günlüğüne kayıt düşer."
     )
 
     add_heading(doc, "2.2. PROJE TASARIM VE GELİŞTİRME AŞAMALARI", level=2)
@@ -486,44 +487,65 @@ END; $$;"""
         width_cm=16.5
     )
 
-    add_heading(doc, "Veri Sözlüğü", level=3)
+    add_heading(doc, "Veri Sözlüğü (Tüm 8 Tablo / 52 Sütun)", level=3)
     add_styled_table(
         doc,
         ["Tablo", "Alan Adı", "Veri Tipi", "Kısıtlar", "Açıklama"],
         [
             ["roller", "rol_id", "SERIAL", "PK", "Rol tekil kimliği"],
             ["roller", "rol_adi", "VARCHAR(20)", "NOT NULL, UNIQUE, TRIM>0", "YONETICI veya ABONE"],
+            ["roller", "aciklama", "VARCHAR(100)", "NULL", "Rolün yetki açıklaması"],
             ["kullanicilar", "kullanici_id", "SERIAL", "PK", "Kullanıcı tekil kimliği"],
-            ["kullanicilar", "rol_id", "INT", "FK -> roller", "Atanan kullanıcı yetkisi"],
-            ["kullanicilar", "ad, soyad", "VARCHAR(50)", "NOT NULL, TRIM>0", "Kullanıcı ad ve soyadı"],
-            ["kullanicilar", "eposta", "VARCHAR(100)", "UNIQUE, LOWER(eposta) UQ", "Büyük/küçük harf duyarsız giriş e-postası"],
-            ["kullanicilar", "sifre_hash", "VARCHAR(255)", "NOT NULL", "BCrypt parola özeti"],
-            ["kullanicilar", "aktif_mi", "BOOLEAN", "DEFAULT TRUE", "Hesap aktiflik durumu"],
+            ["kullanicilar", "rol_id", "INT", "NOT NULL, FK -> roller (RESTRICT)", "Atanan kullanıcı yetkisi"],
+            ["kullanicilar", "ad", "VARCHAR(50)", "NOT NULL, TRIM>0", "Kullanıcı adı"],
+            ["kullanicilar", "soyad", "VARCHAR(50)", "NOT NULL, TRIM>0", "Kullanıcı soyadı"],
+            ["kullanicilar", "eposta", "VARCHAR(100)", "NOT NULL, UQ, LOWER(eposta) UQ, TRIM>0", "Büyük/küçük harf duyarsız giriş e-postası"],
+            ["kullanicilar", "sifre_hash", "VARCHAR(255)", "NOT NULL", "BCrypt (workFactor=12) parola özeti"],
+            ["kullanicilar", "telefon", "VARCHAR(15)", "NULL", "İletişim telefon numarası"],
+            ["kullanicilar", "aktif_mi", "BOOLEAN", "NOT NULL, DEFAULT TRUE", "Hesap aktiflik durumu"],
+            ["kullanicilar", "kayit_tarihi", "TIMESTAMP", "NOT NULL, DEFAULT NOW", "Kayıt oluşturulma zamanı"],
             ["bolgeler", "bolge_id", "SERIAL", "PK", "Dağıtım bölgesi kimliği"],
-            ["bolgeler", "bolge_adi, sehir", "VARCHAR(60/40)", "UQ (sehir, bolge_adi), TRIM>0", "İl ve ilçe/mahalle adı"],
-            ["bolgeler", "maks_kapasite", "INT", "CHECK (> 0)", "Bölge abone üst sınırı"],
-            ["bolgeler", "aktif_abone_sayisi", "INT", "chk_bolgeler_kapasite (0..maks)", "Trigger ile tutulan aktif sayaç"],
+            ["bolgeler", "bolge_adi", "VARCHAR(60)", "NOT NULL, UQ(sehir, bolge_adi), TRIM>0", "Bölge / mahalle adı"],
+            ["bolgeler", "sehir", "VARCHAR(40)", "NOT NULL, UQ(sehir, bolge_adi), TRIM>0", "Bölgenin bulunduğu il"],
+            ["bolgeler", "maks_kapasite", "INT", "NOT NULL, CHECK (> 0)", "Bölge abone üst sınırı"],
+            ["bolgeler", "aktif_abone_sayisi", "INT", "NOT NULL, DEFAULT 0, chk_bolgeler_kapasite", "Trigger ile tutulan aktif sayaç (0..maks)"],
             ["adresler", "adres_id", "SERIAL", "PK", "Teslimat adresi kimliği"],
-            ["adresler", "kullanici_id, bolge_id", "INT", "FK -> kullanicilar / bolgeler", "Adres sahibi ve dağıtım bölgesi"],
-            ["adresler", "adres_basligi, acik_adres", "VARCHAR(40/250)", "NOT NULL, TRIM>0", "Adres etiketi ve açık metni"],
-            ["adresler", "varsayilan_mi", "BOOLEAN", "Partial UNIQUE", "Kullanıcı başına tek varsayılan adres"],
+            ["adresler", "kullanici_id", "INT", "NOT NULL, FK -> kullanicilar (CASCADE)", "Adresin sahibi olan kullanıcı"],
+            ["adresler", "bolge_id", "INT", "NOT NULL, FK -> bolgeler (RESTRICT)", "Bağlı olunan dağıtım bölgesi"],
+            ["adresler", "adres_basligi", "VARCHAR(40)", "NOT NULL, TRIM>0", "Kısa etiket (Ev, İş, Şube)"],
+            ["adresler", "acik_adres", "VARCHAR(250)", "NOT NULL, TRIM>0", "Açık teslimat adresi"],
+            ["adresler", "posta_kodu", "VARCHAR(10)", "NULL", "Teslimat posta kodu"],
+            ["adresler", "varsayilan_mi", "BOOLEAN", "NOT NULL, DEFAULT FALSE, Partial UQ", "Kullanıcı başına en fazla tek varsayılan adres"],
             ["yayin_paketleri", "paket_id", "SERIAL", "PK", "Yayın veya kutu paketi kimliği"],
             ["yayin_paketleri", "paket_adi", "VARCHAR(100)", "NOT NULL, UNIQUE, TRIM>0", "Paket adı"],
-            ["yayin_paketleri", "yayin_turu", "VARCHAR(20)", "CHECK (GAZETE/DERGI/KUTU)", "Yayın kategorisi"],
-            ["yayin_paketleri", "dagitim_periyodu", "VARCHAR(20)", "CHECK (GUNLUK/HAFTALIK/AYLIK)", "Dağıtım sıklığı"],
-            ["yayin_paketleri", "abonelik_suresi_gun, ucret", "INT / NUMERIC(10,2)", "CHECK (>0 / >=0)", "Süre ve paket bedeli"],
-            ["abonelikler", "abonelik_id", "SERIAL", "PK", "Abonelik talebi/sözleşme kimliği"],
-            ["abonelikler", "adres_id, paket_id", "INT", "FK, Partial UQ (BEKLEMEDE/AKTIF)", "Teslimat adresi ve seçilen paket"],
-            ["abonelikler", "onaylayan_id", "INT", "FK -> kullanicilar (NULL)", "Onay/red işlemi yapan yönetici"],
-            ["abonelikler", "durum", "VARCHAR(20)", "CHECK (5 durum)", "BEKLEMEDE, AKTIF, REDDEDILDI, IPTAL, SURESI_DOLDU"],
-            ["abonelikler", "baslangic_tarihi, bitis_tarihi", "DATE", "CHECK (bitis >= baslangic)", "Aktif abonelik geçerlilik aralığı"],
+            ["yayin_paketleri", "yayin_turu", "VARCHAR(20)", "NOT NULL, CHECK (GAZETE/DERGI/KUTU)", "Yayın kategorisi"],
+            ["yayin_paketleri", "dagitim_periyodu", "VARCHAR(20)", "NOT NULL, CHECK (GUNLUK/HAFTALIK/AYLIK)", "Dağıtım sıklığı"],
+            ["yayin_paketleri", "abonelik_suresi_gun", "INT", "NOT NULL, CHECK (> 0)", "Abonelik süresi (gün)"],
+            ["yayin_paketleri", "ucret", "NUMERIC(10,2)", "NOT NULL, CHECK (>= 0)", "Paket bedeli (TL)"],
+            ["yayin_paketleri", "aciklama", "TEXT", "NULL", "Paket içerik açıklaması"],
+            ["yayin_paketleri", "aktif_mi", "BOOLEAN", "NOT NULL, DEFAULT TRUE", "Satışta / aktiflik durumu"],
+            ["abonelikler", "abonelik_id", "SERIAL", "PK", "Abonelik talebi / sözleşme kimliği"],
+            ["abonelikler", "adres_id", "INT", "NOT NULL, FK -> adresler (RESTRICT), Partial UQ", "Teslimat adresi"],
+            ["abonelikler", "paket_id", "INT", "NOT NULL, FK -> yayin_paketleri (RESTRICT), Partial UQ", "Seçilen yayın/kutu paketi"],
+            ["abonelikler", "onaylayan_id", "INT", "NULL, FK -> kullanicilar (RESTRICT)", "Onay/red işlemi yapan yönetici"],
+            ["abonelikler", "durum", "VARCHAR(20)", "NOT NULL, DEFAULT 'BEKLEMEDE', CHECK (5 durum)", "BEKLEMEDE, AKTIF, REDDEDILDI, IPTAL, SURESI_DOLDU"],
+            ["abonelikler", "talep_tarihi", "TIMESTAMP", "NOT NULL, DEFAULT NOW", "Talebin oluşturulma zamanı"],
+            ["abonelikler", "baslangic_tarihi", "DATE", "NULL (AKTIF'te NOT NULL)", "Aktif abonelik başlangıç tarihi"],
+            ["abonelikler", "bitis_tarihi", "DATE", "NULL, CHECK (bitis >= baslangic)", "Aktif abonelik bitiş tarihi"],
+            ["abonelikler", "red_nedeni", "VARCHAR(200)", "NULL", "Yönetici red gerekçesi"],
             ["dagitim_kayitlari", "dagitim_id", "SERIAL", "PK", "Gönderi teslimat kaydı kimliği"],
-            ["dagitim_kayitlari", "abonelik_id", "INT", "FK -> abonelikler (CASCADE)", "İlgili aktif abonelik"],
-            ["dagitim_kayitlari", "teslim_durumu", "VARCHAR(20)", "CHECK (4 durum)", "HAZIRLANIYOR, DAGITIMDA, TESLIM_EDILDI, IPTAL"],
-            ["abonelik_loglari", "log_id", "SERIAL", "PK", "Denetim logu kimliği"],
-            ["abonelik_loglari", "abonelik_id, islem_tipi", "INT / VARCHAR(10)", "CHECK (INSERT/UPDATE/DELETE)", "Trigger tarafından izlenen işlem kaydı"],
+            ["dagitim_kayitlari", "abonelik_id", "INT", "NOT NULL, FK -> abonelikler (CASCADE)", "Bağlı aktif abonelik"],
+            ["dagitim_kayitlari", "dagitim_tarihi", "DATE", "NOT NULL, DEFAULT CURRENT_DATE", "Planlanan dağıtım tarihi"],
+            ["dagitim_kayitlari", "teslim_durumu", "VARCHAR(20)", "NOT NULL, DEFAULT 'HAZIRLANIYOR', CHECK (4 durum)", "HAZIRLANIYOR, DAGITIMDA, TESLIM_EDILDI, IPTAL"],
+            ["dagitim_kayitlari", "notlar", "VARCHAR(200)", "NULL", "Kurye / teslimat notu"],
+            ["abonelik_loglari", "log_id", "SERIAL", "PK", "Denetim logu tekil kimliği"],
+            ["abonelik_loglari", "abonelik_id", "INT", "NOT NULL (FK yok / DELETE korunur)", "İzlenen abonelik kimliği"],
+            ["abonelik_loglari", "islem_tipi", "VARCHAR(10)", "NOT NULL, CHECK (INSERT/UPDATE/DELETE)", "Tetikleyici işlem türü"],
+            ["abonelik_loglari", "eski_durum", "VARCHAR(20)", "NULL", "İşlem öncesi abonelik durumu"],
+            ["abonelik_loglari", "yeni_durum", "VARCHAR(20)", "NULL", "İşlem sonrası abonelik durumu"],
+            ["abonelik_loglari", "log_zamani", "TIMESTAMP", "NOT NULL, DEFAULT NOW", "Log kaydının oluşma zamanı"],
         ],
-        col_widths_cm=[2.8, 3.6, 3.0, 3.6, 3.6]
+        col_widths_cm=[2.6, 3.3, 2.5, 4.4, 3.8]
     )
 
     # 3.2 Mantıksal Tasarım
@@ -547,31 +569,46 @@ END; $$;"""
     )
 
     add_heading(doc, "Normalleştirme Adımları (UNF -> 1NF -> 2NF -> 3NF)", level=3)
-    add_bullet(
+    add_styled_table(
         doc,
-        "UNF (Normalleştirilmemiş Form): ",
-        "Başlangıçta tek bir sipariş formunda abonenin adı, rolü, birden fazla teslimat adresi, seçtiği paketler ve "
-        "dağıtım tarihleri tekrarlayan gruplar halinde tek satırda tutuluyordu."
+        ["Aşama", "Giderilen Sorun", "İlişki Şeması Dönüşümü"],
+        [
+            [
+                "UNF",
+                "Tekrarlayan adres, paket ve teslimat grupları",
+                "AbonelikSiparis(kullanici_id, ad, soyad, eposta, rol_adi, rol_aciklama, {adres_basligi, acik_adres, sehir, bolge_adi, maks_kapasite}, {paket_adi, yayin_turu, periyot, ucret, {dagitim_tarihi, teslim_durumu}})"
+            ],
+            [
+                "1NF",
+                "Tekrarlayan gruplar düzleştirildi; her hücre atomik",
+                "SiparisSatir(abonelik_id, kullanici_id, ad, soyad, eposta, rol_id, rol_adi, rol_aciklama, adres_id, adres_basligi, acik_adres, bolge_id, sehir, bolge_adi, maks_kapasite, paket_id, paket_adi, yayin_turu, periyot, ucret, dagitim_id, dagitim_tarihi, teslim_durumu)"
+            ],
+            [
+                "2NF",
+                "Bileşik anahtara kısmi bağımlılıklar ayrıldı",
+                "Kullanici(kullanici_id, rol_id, rol_adi, rol_aciklama, ad, soyad, eposta, sifre_hash, telefon, aktif_mi, kayit_tarihi); Paket(paket_id, paket_adi, yayin_turu, dagitim_periyodu, abonelik_suresi_gun, ucret, aciklama, aktif_mi); Abonelik(abonelik_id, adres_id, paket_id, onaylayan_id, durum, talep_tarihi, baslangic_tarihi, bitis_tarihi, red_nedeni); Dagitim(dagitim_id, abonelik_id, dagitim_tarihi, teslim_durumu, notlar)"
+            ],
+            [
+                "3NF",
+                "Geçişli (transitif) bağımlılıklar ayrıldı",
+                "roller(rol_id, ...); kullanicilar(kullanici_id, rol_id, ...); bolgeler(bolge_id, bolge_adi, sehir, maks_kapasite, /aktif_abone_sayisi); adresler(adres_id, kullanici_id, bolge_id, ...); yayin_paketleri(paket_id, ...); abonelikler(abonelik_id, adres_id, paket_id, onaylayan_id, ...); dagitim_kayitlari(dagitim_id, abonelik_id, ...); abonelik_loglari(log_id, abonelik_id, ...)"
+            ],
+        ],
+        col_widths_cm=[1.4, 3.8, 11.4]
     )
-    add_bullet(
+    add_body(
         doc,
-        "1NF (Birinci Normal Form): ",
-        "Tekrarlayan adres, paket ve teslimat grupları ayrıştırılarak her hücrede tek atomik değer bulunması sağlandı ve "
-        "her satıra birincil anahtar atandı."
+        "Başlıca Fonksiyonel Bağımlılıklar: rol_id -> {rol_adi, aciklama}; kullanici_id -> {rol_id, ad, soyad, eposta, sifre_hash, "
+        "telefon, aktif_mi, kayit_tarihi}; bolge_id -> {bolge_adi, sehir, maks_kapasite}; adres_id -> {kullanici_id, bolge_id, "
+        "adres_basligi, acik_adres, posta_kodu, varsayilan_mi}; paket_id -> {paket_adi, yayin_turu, dagitim_periyodu, "
+        "abonelik_suresi_gun, ucret, aciklama, aktif_mi}; abonelik_id -> {adres_id, paket_id, onaylayan_id, durum, talep_tarihi, "
+        "baslangic_tarihi, bitis_tarihi, red_nedeni}; dagitim_id -> {abonelik_id, dagitim_tarihi, teslim_durumu, notlar}."
     )
-    add_bullet(
+    add_body(
         doc,
-        "2NF (İkinci Normal Form): ",
-        "Bileşik anahtarlara kısmi bağımlı olan paket_adi, ucret, yayin_turu öznitelikleri yayin_paketleri tablosuna; "
-        "sehir, bolge_adi, maks_kapasite öznitelikleri bolgeler tablosuna taşındı."
-    )
-    add_bullet(
-        doc,
-        "3NF (Üçüncü Normal Form): ",
-        "Geçişli (transitif) bağımlılıklar giderildi. kullanicilar içindeki rol açıklaması roller tablosuna ayrıldı. "
-        "abonelikler tablosunda bolge_id ayrıca tutulmayıp adres_id -> adresler.bolge_id üzerinden elde edildi. "
-        "bolgeler.aktif_abone_sayisi alanı ise eşzamanlı kapasite kilidini ve O(1) doluluk kontrolünü sağlamak amacıyla "
-        "trigger ile senkronize tutulan kontrollü türetilmiş nitelik olarak tasarlandı."
+        "Not: abonelikler tablosunda bolge_id ayrıca tutulmayıp adres_id -> adresler.bolge_id üzerinden elde edildiği için "
+        "geçişli bağımlılık yoktur. bolgeler.aktif_abone_sayisi alanı ise eşzamanlı kapasite kilidini ve O(1) doluluk "
+        "kontrolünü sağlamak amacıyla trigger ile senkronize tutulan kontrollü türetilmiş nitelik olarak tasarlandı."
     )
 
     # 3.3 Fiziksel Tasarım
@@ -607,8 +644,41 @@ END; $$;"""
     add_bullet(
         doc,
         "Adım 8 — İlk Verilerin Yüklenmesi: ",
-        "04_seed.sql betiği ile roller, 12 kullanıcı, 10 dağıtım bölgesi, 12 teslimat adresi, 10 yayın/kutu paketi, "
-        "14 abonelik talebi, onay/red/iptal kararları ve 12 dağıtım kaydı sisteme yüklendi."
+        "04_seed.sql betiği ile toplam 98 başlangıç satırı yüklendi; mevcut veritabanları için ileri yönlü "
+        "05_hardening_migration.sql migrasyon betiği hazırlandı."
+    )
+    add_styled_table(
+        doc,
+        ["Tablo Adı", "Sütun", "Temel Kısıt / İndeks Özeti", "Seed Kayıt"],
+        [
+            ["roller", "3", "PK, UNIQUE(rol_adi), TRIM>0", "2"],
+            ["kullanicilar", "9", "PK, FK(rol_id), UNIQUE(eposta), uq_kullanicilar_eposta_lower", "12"],
+            ["bolgeler", "5", "PK, UNIQUE(sehir, bolge_adi), chk_bolgeler_kapasite", "10"],
+            ["adresler", "7", "PK, FK(CASCADE/RESTRICT), uq_adresler_varsayilan (Partial UQ)", "12"],
+            ["yayin_paketleri", "8", "PK, UNIQUE(paket_adi), tur/periyot/süre/ücret CHECK", "10"],
+            ["abonelikler", "9", "PK, 3 FK, tarih/durum CHECK, uq_abonelikler_aktif_bekleyen", "14"],
+            ["dagitim_kayitlari", "5", "PK, FK(CASCADE), teslim_durumu CHECK, trg_dagitim_abonelik_kontrol", "12"],
+            ["abonelik_loglari", "6", "PK, FK'sız (DELETE izi korunur), islem_tipi CHECK, REVOKE ALL", "26"],
+        ],
+        col_widths_cm=[3.4, 1.5, 9.7, 2.0]
+    )
+    add_code_block(
+        doc,
+        """CREATE TABLE abonelikler (
+    abonelik_id      SERIAL PRIMARY KEY,
+    adres_id         INT NOT NULL REFERENCES adresler(adres_id) ON DELETE RESTRICT,
+    paket_id         INT NOT NULL REFERENCES yayin_paketleri(paket_id) ON DELETE RESTRICT,
+    onaylayan_id     INT REFERENCES kullanicilar(kullanici_id) ON DELETE RESTRICT,
+    durum            VARCHAR(20) NOT NULL DEFAULT 'BEKLEMEDE'
+                     CHECK (durum IN ('BEKLEMEDE', 'AKTIF', 'REDDEDILDI', 'IPTAL', 'SURESI_DOLDU')),
+    talep_tarihi     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    baslangic_tarihi DATE,
+    bitis_tarihi     DATE,
+    red_nedeni       VARCHAR(200),
+    CONSTRAINT chk_abonelik_tarih CHECK (bitis_tarihi IS NULL OR baslangic_tarihi IS NULL OR bitis_tarihi >= baslangic_tarihi),
+    CONSTRAINT chk_abonelik_aktif_alanlar CHECK (durum <> 'AKTIF' OR (onaylayan_id IS NOT NULL AND baslangic_tarihi IS NOT NULL AND bitis_tarihi IS NOT NULL))
+);
+CREATE UNIQUE INDEX uq_abonelikler_aktif_bekleyen ON abonelikler (adres_id, paket_id) WHERE durum IN ('BEKLEMEDE', 'AKTIF');"""
     )
 
     # --- 4. GÜNCEL VERİTABANI VE UML DİYAGRAMI ---

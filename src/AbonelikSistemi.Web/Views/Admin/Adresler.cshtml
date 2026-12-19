@@ -1,0 +1,154 @@
+@model List<AbonelikSistemi.Web.Models.Adres>
+@{
+    ViewData["Title"] = "Adresler Yönetimi (CRUD)";
+    var kullanicilar = ViewBag.Kullanicilar as List<AbonelikSistemi.Web.Models.Kullanici> ?? [];
+    var bolgeler = ViewBag.Bolgeler as List<AbonelikSistemi.Web.Models.Bolge> ?? [];
+    var arama = ViewBag.Arama as string ?? "";
+}
+
+<div class="split-grid">
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Yeni Adres Ekle</h2>
+        </div>
+        <form asp-action="AdresEkle" method="post" class="form-grid">
+            @Html.AntiForgeryToken()
+            <div>
+                <label class="field-label" for="kullaniciId">Kullanıcı</label>
+                <select id="kullaniciId" name="kullaniciId" required>
+                    @if (kullanicilar.Count == 0)
+                    {
+                        <option value="" disabled selected>Kayıtlı kullanıcı bulunmuyor</option>
+                    }
+                    else
+                    {
+                        @foreach (var k in kullanicilar)
+                        {
+                            <option value="@k.KullaniciId">@k.AdSoyad (@k.Eposta)</option>
+                        }
+                    }
+                </select>
+            </div>
+            <div>
+                <label class="field-label" for="bolgeId">Dağıtım Bölgesi</label>
+                <select id="bolgeId" name="bolgeId" required>
+                    @if (bolgeler.Count == 0)
+                    {
+                        <option value="" disabled selected>Tanımlı dağıtım bölgesi bulunmuyor</option>
+                    }
+                    else
+                    {
+                        @foreach (var b in bolgeler)
+                        {
+                            <option value="@b.BolgeId">@b.Sehir / @b.BolgeAdi (@b.AktifAboneSayisi/@b.MaksKapasite)</option>
+                        }
+                    }
+                </select>
+            </div>
+            <div>
+                <label class="field-label" for="adresBasligi">Adres Başlığı</label>
+                <input id="adresBasligi" name="adresBasligi" type="text" required maxlength="40" placeholder="Ev, İş, Şube..." />
+            </div>
+            <div>
+                <label class="field-label" for="acikAdres">Açık Adres</label>
+                <textarea id="acikAdres" name="acikAdres" rows="2" required maxlength="250"></textarea>
+            </div>
+            <div>
+                <label class="field-label" for="postaKodu">Posta Kodu</label>
+                <input id="postaKodu" name="postaKodu" type="text" maxlength="10" />
+            </div>
+            <label style="font-size:13px;">
+                <input type="checkbox" name="varsayilanMi" value="true" /> Varsayılan adres yap
+            </label>
+            <button type="submit" class="btn btn-primary" disabled="@(kullanicilar.Count == 0 || bolgeler.Count == 0)">Adres Ekle</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Kayıtlı Adresler (@Model.Count)</h2>
+            <form method="get" class="filter-bar">
+                <input type="text" name="q" value="@arama" aria-label="Kullanıcı, başlık, adres veya bölge ara" placeholder="Kullanıcı, başlık veya bölge ara..." />
+                <button type="submit" class="btn btn-secondary btn-sm">Ara</button>
+                @if (!string.IsNullOrWhiteSpace(arama))
+                {
+                    <a asp-action="Adresler" class="btn btn-secondary btn-sm">Temizle</a>
+                }
+            </form>
+        </div>
+
+        @if (Model.Count == 0)
+        {
+            <p class="empty-state">Eşleşen adres kaydı bulunamadı.</p>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Kullanıcı / Başlık</th>
+                            <th>Bölge</th>
+                            <th>Açık Adres</th>
+                            <th>İşlemler</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var a in Model)
+                        {
+                            <tr>
+                                <td class="tabular">@a.AdresId</td>
+                                <td>
+                                    <strong>@a.KullaniciAdSoyad</strong><br />
+                                    <span style="font-size:12px; color:var(--ink-muted);">@a.AdresBasligi</span>
+                                    @if (a.VarsayilanMi)
+                                    {
+                                        <span class="badge badge-aktif" style="margin-left:4px;">Varsayılan</span>
+                                    }
+                                </td>
+                                <td>@a.Sehir / @a.BolgeAdi</td>
+                                <td>
+                                    @a.AcikAdres
+                                    @if (!string.IsNullOrWhiteSpace(a.PostaKodu))
+                                    {
+                                        <span style="color:var(--ink-muted); font-size:12px;">(@a.PostaKodu)</span>
+                                    }
+                                </td>
+                                <td>
+                                    <div style="display:flex; flex-direction:column; gap:6px;">
+                                        <details class="inline-edit">
+                                            <summary>Düzenle</summary>
+                                            <form asp-action="AdresGuncelle" method="post" class="form-grid inline-edit-form">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="adresId" value="@a.AdresId" />
+                                                <select name="bolgeId" aria-label="Dağıtım bölgesi">
+                                                    @foreach (var b in bolgeler)
+                                                    {
+                                                        <option value="@b.BolgeId" selected="@(b.BolgeId == a.BolgeId)">@b.Sehir / @b.BolgeAdi</option>
+                                                    }
+                                                </select>
+                                                <input type="text" name="adresBasligi" value="@a.AdresBasligi" aria-label="Adres başlığı" required maxlength="40" />
+                                                <input type="text" name="acikAdres" value="@a.AcikAdres" aria-label="Açık adres" required maxlength="250" />
+                                                <input type="text" name="postaKodu" value="@a.PostaKodu" aria-label="Posta kodu" maxlength="10" placeholder="Posta kodu..." />
+                                                <label style="font-size:12px;">
+                                                    <input type="checkbox" name="varsayilanMi" value="true" checked="@a.VarsayilanMi" /> Varsayılan
+                                                </label>
+                                                <button type="submit" class="btn btn-primary btn-sm">Kaydet</button>
+                                            </form>
+                                        </details>
+                                        <form asp-action="AdresSil" method="post" data-confirm="Bu adresi silmek istediğinize emin misiniz?">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="adresId" value="@a.AdresId" />
+                                            <button type="submit" class="btn btn-outline-danger btn-sm">Sil</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>

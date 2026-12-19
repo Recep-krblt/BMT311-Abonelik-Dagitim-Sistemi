@@ -111,7 +111,10 @@ public class DatabaseIntegrationTests
         Assert.NotEmpty(await raporRepo.GetPaketBolgeDagilimRaporuAsync());
         Assert.NotEmpty(await paketRepo.SearchAsync(arama: "Gazete", yayinTuru: "GAZETE"));
         var dagitimId = await dagitimRepo.CreateAsync(1, DateOnly.FromDateTime(DateTime.Today), "HAZIRLANIYOR", "Test kurye");
-        await dagitimRepo.UpdateStatusAsync(dagitimId, "TESLIM_EDILDI", "Teslim edildi");
+        var yeniTarih = DateOnly.FromDateTime(DateTime.Today.AddDays(1));
+        await dagitimRepo.UpdateStatusAsync(dagitimId, "TESLIM_EDILDI", "Teslim edildi", dagitimTarihi: yeniTarih);
+        var updatedDagitim = (await dagitimRepo.SearchAsync(aboneId: 2)).First(d => d.DagitimId == dagitimId);
+        Assert.Equal(yeniTarih, updatedDagitim.DagitimTarihi);
         await dagitimRepo.DeleteAsync(dagitimId);
     }
 

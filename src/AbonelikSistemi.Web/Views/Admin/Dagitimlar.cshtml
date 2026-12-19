@@ -118,6 +118,7 @@
                                             <form asp-action="DagitimGuncelle" method="post" class="form-grid inline-edit-form">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="dagitimId" value="@d.DagitimId" />
+                                                <input type="date" name="dagitimTarihi" value="@d.DagitimTarihi.ToString("yyyy-MM-dd")" aria-label="Dağıtım tarihi" required />
                                                 <select name="teslimDurumu" aria-label="Teslim durumu">
                                                     @foreach (var st in new[] { "HAZIRLANIYOR", "DAGITIMDA", "TESLIM_EDILDI", "IPTAL" })
                                                     {

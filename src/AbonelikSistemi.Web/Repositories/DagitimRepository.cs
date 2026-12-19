@@ -84,11 +84,12 @@ public sealed class DagitimRepository(DbConnectionFactory db)
         return Convert.ToInt32(id);
     }
 
-    public async Task UpdateStatusAsync(int dagitimId, string teslimDurumu, string? notlar, CancellationToken ct = default)
+    public async Task UpdateStatusAsync(int dagitimId, string teslimDurumu, string? notlar, CancellationToken ct = default, DateOnly? dagitimTarihi = null)
     {
         const string sql = """
             UPDATE dagitim_kayitlari
-            SET teslim_durumu = @durum,
+            SET dagitim_tarihi = COALESCE(@tarih, dagitim_tarihi),
+                teslim_durumu = @durum,
                 notlar = @notlar
             WHERE dagitim_id = @id;
             """;
@@ -96,6 +97,8 @@ public sealed class DagitimRepository(DbConnectionFactory db)
         await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("id", dagitimId);
+        var pTarih = cmd.Parameters.Add("tarih", NpgsqlTypes.NpgsqlDbType.Date);
+        pTarih.Value = dagitimTarihi.HasValue ? dagitimTarihi.Value : DBNull.Value;
         cmd.Parameters.AddWithValue("durum", teslimDurumu.Trim());
         cmd.AddNullableVarchar("notlar", notlar);
         await cmd.ExecuteNonQueryAsync(ct);
