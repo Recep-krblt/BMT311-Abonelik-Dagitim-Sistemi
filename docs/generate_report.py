@@ -301,8 +301,8 @@ def build_report():
     add_bullet(
         doc,
         "Satır Kilidiyle Yarış Korumalı Kapasite Yönetimi: ",
-        "sp_abonelik_onayla yordamı abonelikler ve bolgeler satırlarını FOR UPDATE OF ab, b ile kilitleyerek aynı "
-        "anda iki yöneticinin son kontenjanı aşmasını veritabanı düzeyinde engeller."
+        "sp_abonelik_onayla yordamı abonelikler, adresler ve bolgeler satırlarını FOR UPDATE OF ab, a, b ile kilitleyerek aynı "
+        "anda iki yöneticinin son kontenjanı aşmasını veya eşzamanlı adres taşınmasını veritabanı düzeyinde engeller."
     )
     add_bullet(
         doc,
@@ -356,8 +356,8 @@ def build_report():
     add_bullet(
         doc,
         "Eşzamanlı Onay Yarışı (Race Condition): ",
-        "İki yöneticinin aynı bölgedeki son boş kontenjanı aynı anda onaylaması riskini önlemek için sp_abonelik_onayla "
-        "yordamında abonelikler ve bolgeler satırları FOR UPDATE OF ab, b ile kilitlendi [2]."
+        "İki yöneticinin aynı bölgedeki son boş kontenjanı aynı anda onaylaması veya adres bölgesinin taşınması riskini önlemek için "
+        "sp_abonelik_onayla yordamında abonelikler, adresler ve bolgeler satırları FOR UPDATE OF ab, a, b ile kilitlendi [2]."
     )
     add_bullet(
         doc,
@@ -383,7 +383,7 @@ def build_report():
     p_abonelik_id INT, p_yonetici_id INT, p_onayla BOOLEAN, p_red_nedeni VARCHAR DEFAULT NULL
 ) LANGUAGE plpgsql AS $$
 BEGIN
-    -- Yönetici yetkisi kontrolü + FOR UPDATE OF ab, b satır kilidi
+    -- Yönetici yetkisi kontrolü + FOR UPDATE OF ab, a, b satır kilidi
     IF p_onayla THEN
         IF v_aktif_abone >= v_maks_kapasite THEN
             RAISE EXCEPTION '% bölgesi dağıtım kapasitesi dolu (% / %).', v_bolge_adi, v_aktif_abone, v_maks_kapasite;
@@ -400,10 +400,17 @@ END; $$;"""
     )
 
     # En fazla 5 adet ekran görüntüsü
+    shot_captions = {
+        "01_giris_ekrani": "Giriş Ekranı",
+        "02_yonetici_onay_paneli": "Yönetici Özeti ve Onay Kuyruğu",
+        "03_bolgeler_crud": "Bölgeler Yönetimi (CRUD ve Arama)",
+        "04_raporlar_ve_loglar": "Raporlar ve Trigger Denetim Logları",
+        "05_abone_paket_katalogu": "Abone Yayın & Kutu Paket Kataloğu",
+    }
     screenshots = sorted(SCREENSHOTS_DIR.glob("*.png"))[:5] if SCREENSHOTS_DIR.exists() else []
     if screenshots:
         for idx, shot in enumerate(screenshots, start=1):
-            label = shot.stem.replace("_", " ").title()
+            label = shot_captions.get(shot.stem, shot.stem.replace("_", " ").title())
             add_figure(doc, shot, f"Şekil {idx}: Uygulama Ekran Görüntüsü — {label}", width_cm=15.5)
     else:
         add_body(
@@ -485,28 +492,28 @@ END; $$;"""
         ["Tablo", "Alan Adı", "Veri Tipi", "Kısıtlar", "Açıklama"],
         [
             ["roller", "rol_id", "SERIAL", "PK", "Rol tekil kimliği"],
-            ["roller", "rol_adi", "VARCHAR(20)", "NOT NULL, UNIQUE", "YONETICI veya ABONE"],
+            ["roller", "rol_adi", "VARCHAR(20)", "NOT NULL, UNIQUE, TRIM>0", "YONETICI veya ABONE"],
             ["kullanicilar", "kullanici_id", "SERIAL", "PK", "Kullanıcı tekil kimliği"],
             ["kullanicilar", "rol_id", "INT", "FK -> roller", "Atanan kullanıcı yetkisi"],
-            ["kullanicilar", "ad, soyad", "VARCHAR(50)", "NOT NULL", "Kullanıcı ad ve soyadı"],
-            ["kullanicilar", "eposta", "VARCHAR(100)", "NOT NULL, UNIQUE", "Giriş e-posta adresi"],
+            ["kullanicilar", "ad, soyad", "VARCHAR(50)", "NOT NULL, TRIM>0", "Kullanıcı ad ve soyadı"],
+            ["kullanicilar", "eposta", "VARCHAR(100)", "UNIQUE, LOWER(eposta) UQ", "Büyük/küçük harf duyarsız giriş e-postası"],
             ["kullanicilar", "sifre_hash", "VARCHAR(255)", "NOT NULL", "BCrypt parola özeti"],
             ["kullanicilar", "aktif_mi", "BOOLEAN", "DEFAULT TRUE", "Hesap aktiflik durumu"],
             ["bolgeler", "bolge_id", "SERIAL", "PK", "Dağıtım bölgesi kimliği"],
-            ["bolgeler", "bolge_adi, sehir", "VARCHAR(60/40)", "UNIQUE (sehir, bolge_adi)", "İl ve ilçe/mahalle adı"],
+            ["bolgeler", "bolge_adi, sehir", "VARCHAR(60/40)", "UQ (sehir, bolge_adi), TRIM>0", "İl ve ilçe/mahalle adı"],
             ["bolgeler", "maks_kapasite", "INT", "CHECK (> 0)", "Bölge abone üst sınırı"],
-            ["bolgeler", "aktif_abone_sayisi", "INT", "CHECK (0..maks)", "Trigger ile tutulan aktif sayaç"],
+            ["bolgeler", "aktif_abone_sayisi", "INT", "chk_bolgeler_kapasite (0..maks)", "Trigger ile tutulan aktif sayaç"],
             ["adresler", "adres_id", "SERIAL", "PK", "Teslimat adresi kimliği"],
             ["adresler", "kullanici_id, bolge_id", "INT", "FK -> kullanicilar / bolgeler", "Adres sahibi ve dağıtım bölgesi"],
-            ["adresler", "adres_basligi, acik_adres", "VARCHAR(40/250)", "NOT NULL", "Adres etiketi ve açık metni"],
+            ["adresler", "adres_basligi, acik_adres", "VARCHAR(40/250)", "NOT NULL, TRIM>0", "Adres etiketi ve açık metni"],
             ["adresler", "varsayilan_mi", "BOOLEAN", "Partial UNIQUE", "Kullanıcı başına tek varsayılan adres"],
             ["yayin_paketleri", "paket_id", "SERIAL", "PK", "Yayın veya kutu paketi kimliği"],
-            ["yayin_paketleri", "paket_adi", "VARCHAR(100)", "NOT NULL, UNIQUE", "Paket adı"],
+            ["yayin_paketleri", "paket_adi", "VARCHAR(100)", "NOT NULL, UNIQUE, TRIM>0", "Paket adı"],
             ["yayin_paketleri", "yayin_turu", "VARCHAR(20)", "CHECK (GAZETE/DERGI/KUTU)", "Yayın kategorisi"],
             ["yayin_paketleri", "dagitim_periyodu", "VARCHAR(20)", "CHECK (GUNLUK/HAFTALIK/AYLIK)", "Dağıtım sıklığı"],
             ["yayin_paketleri", "abonelik_suresi_gun, ucret", "INT / NUMERIC(10,2)", "CHECK (>0 / >=0)", "Süre ve paket bedeli"],
             ["abonelikler", "abonelik_id", "SERIAL", "PK", "Abonelik talebi/sözleşme kimliği"],
-            ["abonelikler", "adres_id, paket_id", "INT", "FK -> adresler / paketler", "Teslimat adresi ve seçilen paket"],
+            ["abonelikler", "adres_id, paket_id", "INT", "FK, Partial UQ (BEKLEMEDE/AKTIF)", "Teslimat adresi ve seçilen paket"],
             ["abonelikler", "onaylayan_id", "INT", "FK -> kullanicilar (NULL)", "Onay/red işlemi yapan yönetici"],
             ["abonelikler", "durum", "VARCHAR(20)", "CHECK (5 durum)", "BEKLEMEDE, AKTIF, REDDEDILDI, IPTAL, SURESI_DOLDU"],
             ["abonelikler", "baslangic_tarihi, bitis_tarihi", "DATE", "CHECK (bitis >= baslangic)", "Aktif abonelik geçerlilik aralığı"],
@@ -632,7 +639,7 @@ END; $$;"""
         doc,
         ["Kriter", "Klasik Abonelik Projeleri", "Bu Projenin Özgün Yaklaşımı"],
         [
-            ["Kapasite Kontrolü", "Yalnızca uygulama kodunda SELECT + IF kontrolü", "sp_abonelik_onayla içinde FOR UPDATE OF ab, b satır kilidi ve CHECK kısıtı"],
+            ["Kapasite Kontrolü", "Yalnızca uygulama kodunda SELECT + IF kontrolü", "sp_abonelik_onayla içinde FOR UPDATE OF ab, a, b satır kilidi ve CHECK kısıtı"],
             ["Adres & Bölge İlişkisi", "Bölge bilgisi abonelikte tekrarlanır veya adres yok", "3NF uyumlu adresler tablosu + trg_adres_bolge_koruma ile otomatik kapasite aktarımı"],
             ["Denetim Logları", "ON DELETE CASCADE ile abonelik silinince log da silinir", "REVOKE + FK'sız abonelik_loglari sayesinde DELETE logları dahi korunur"],
             ["Mükerrer Talep & Tekil Adres", "Uygulama içi uyarıya bağlıdır", "Kısmi UNIQUE indeksler (WHERE durum IN ('BEKLEMEDE','AKTIF')) ile DB koruması"],

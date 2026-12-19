@@ -11,9 +11,10 @@ BMT-311 Veritabanı Yönetim Sistemleri dersi kapsamında **C# (.NET 9 ASP.NET C
     - `trg_abonelik_durum_ve_log`: Abonelik `INSERT`/`UPDATE`/`DELETE` işlemlerinde `bolgeler.aktif_abone_sayisi` sayacını günceller ve `abonelik_loglari` tablosuna değiştirilemez kayıt düşer.
     - `trg_adres_bolge_koruma`: Aktif aboneliği bulunan adresin bölgesi değiştirildiğinde kapasiteyi ve sayaçları deadlocksız (`ORDER BY bolge_id FOR UPDATE`) senkronize eder.
     - `trg_dagitim_abonelik_kontrol`: Yalnızca `AKTIF` aboneliklere dağıtım kaydı açılmasına izin verir.
-    - Stored Procedure'ler: `sp_abonelik_talep_olustur`, `sp_abonelik_onayla` (`FOR UPDATE OF ab, b` eşzamanlı yarış korumalı), `sp_abonelik_iptal`, `sp_suresi_dolanlari_guncelle`.
+    - Stored Procedure'ler: `sp_abonelik_talep_olustur`, `sp_abonelik_onayla` (`FOR UPDATE OF ab, a, b` eşzamanlı yarış korumalı), `sp_abonelik_iptal`, `sp_suresi_dolanlari_guncelle`.
   - `03_views.sql`: `vw_bolge_doluluk_raporu`, `vw_paket_bolge_dagilim_raporu`, `vw_abonelik_detay`.
   - `04_seed.sql`: Örnek roller, BCrypt hash'li test hesapları, bölgeler, paketler ve abonelikler.
+  - `05_hardening_migration.sql`: Mevcut veritabanı için veri koruyucu şema sertleştirme ve indeks migrasyonu.
 
 ## Kurulum ve Çalıştırma
 
@@ -40,8 +41,9 @@ dotnet run --project src/AbonelikSistemi.Web
 
 ### 4. Testleri Çalıştırma
 ```powershell
-dotnet test
-# Canlı PostgreSQL entegrasyon testlerini de çalıştırmak için:
+# Veritabanı gerektirmeyen birim testleri:
+dotnet test --filter "Category!=Integration"
+# Canlı PostgreSQL entegrasyon testleri dahil tüm testler:
 $env:BMT311_TEST_DB="Host=localhost;Port=5432;Database=bmt311_abonelik;Username=postgres;Password=SIFRENIZ"
 dotnet test
 ```
