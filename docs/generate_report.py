@@ -50,7 +50,23 @@ def protect_table_rows(table):
             trPr.append(OxmlElement("w:tblHeader"))
 
 
-def add_styled_table(doc: Document, headers: list[str], rows: list[list[str]], col_widths_cm: list[float] | None = None):
+def add_table_caption(doc: Document, caption: str):
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    p.paragraph_format.keep_with_next = True
+    p.paragraph_format.space_before = Pt(8)
+    p.paragraph_format.space_after = Pt(3)
+    r = p.add_run(caption)
+    r.bold = True
+    r.font.name = "Calibri"
+    r.font.size = Pt(9.5)
+    r.font.color.rgb = NAVY
+    return p
+
+
+def add_styled_table(doc: Document, headers: list[str], rows: list[list[str]], col_widths_cm: list[float] | None = None, caption: str | None = None):
+    if caption:
+        add_table_caption(doc, caption)
     table = doc.add_table(rows=1 + len(rows), cols=len(headers))
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
     set_table_borders(table)
@@ -61,6 +77,7 @@ def add_styled_table(doc: Document, headers: list[str], rows: list[list[str]], c
         cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
         p = cell.paragraphs[0]
         p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        p.paragraph_format.keep_with_next = True
         p.paragraph_format.space_before = Pt(3)
         p.paragraph_format.space_after = Pt(3)
         r = p.add_run(h_text)
@@ -229,9 +246,11 @@ def build_report():
     add_page_number_footer(sec)
 
     # Metadata hygiene
+    now_utc = datetime.now(timezone.utc)
     doc.core_properties.title = "BMT-311 Proje Raporu - Bölgesel Kapasite ve Onay Yönetimli Abonelik & Dağıtım Sistemi"
     doc.core_properties.author = "Recep Karabulut, Nurmammet Nazarov"
-    doc.core_properties.modified = datetime.now(timezone.utc)
+    doc.core_properties.created = now_utc
+    doc.core_properties.modified = now_utc
 
     # --- KAPAK ---
     logo_path = DIAGRAMS_DIR / "gazi_logo.png"
@@ -333,7 +352,7 @@ def build_report():
         "adreslerini tanımlayıp günlük, haftalık veya aylık yayın paketleri arasından arama yaparak abonelik talebi oluşturur. "
         "Oluşturulan talepler doğrudan aktifleşmez; bekleme kuyruğuna alınır ve yalnızca yetkili bir yönetici tarafından onaylandığında "
         "bölge kapasitesi uygunsa aktifleşir. Kapasitesi dolmuş bir bölge için gelen onay isteği veritabanı saklı yordamı tarafından "
-        "satır kilidi altında reddedilir [2]."
+        "satır kilidi altında reddedilir [1]."
     )
     add_body(
         doc,
@@ -348,7 +367,7 @@ def build_report():
         doc,
         "Geliştirme süreci veritabanı merkezli katmanlı mimari yaklaşımıyla yürütüldü. İlk aşamada varlık-ilişki sınırları "
         "belirlenerek 3NF şeması kuruldu; ikinci aşamada Npgsql sürücüsü üzerinden parametreli SQL sorguları ve saklı yordam "
-        "çağrıları yazıldı; üçüncü aşamada ise rol bazlı ASP.NET Core MVC arayüzleri ve entegrasyon testleri tamamlandı [3]."
+        "çağrıları yazıldı; üçüncü aşamada ise rol bazlı ASP.NET Core MVC arayüzleri ve entegrasyon testleri tamamlandı [2, 3]."
     )
     add_body(
         doc,
@@ -358,7 +377,7 @@ def build_report():
         doc,
         "Eşzamanlı Onay Yarışı (Race Condition): ",
         "İki yöneticinin aynı bölgedeki son boş kontenjanı aynı anda onaylaması veya adres bölgesinin taşınması riskini önlemek için "
-        "sp_abonelik_onayla yordamında abonelikler, adresler ve bolgeler satırları FOR UPDATE OF ab, a, b ile kilitlendi [2]."
+        "sp_abonelik_onayla yordamında abonelikler, adresler ve bolgeler satırları FOR UPDATE OF ab, a, b ile kilitlendi [1]."
     )
     add_bullet(
         doc,
@@ -376,15 +395,18 @@ def build_report():
 
     add_body(
         doc,
-        "Kapasite kontrolü ile onay ve durum loglama mekanizmasının çekirdek SQL yordamları aşağıda sunulmuştur:"
+        "Kapasite kontrolü ile onay ve durum loglama mekanizmasının çekirdek SQL yordamından (db/02_procedures_triggers.sql) "
+        "alınan özet kesit aşağıda sunulmuştur; tam sürümde rol doğrulaması, boşluk kontrolleri ve satır kilidi sorgusunun "
+        "tamamı yer almaktadır:"
     )
     add_code_block(
         doc,
-        """CREATE OR REPLACE PROCEDURE sp_abonelik_onayla(
+        """-- Özet kesit: Tam sürüm db/02_procedures_triggers.sql dosyasındadır.
+CREATE OR REPLACE PROCEDURE sp_abonelik_onayla(
     p_abonelik_id INT, p_yonetici_id INT, p_onayla BOOLEAN, p_red_nedeni VARCHAR DEFAULT NULL
 ) LANGUAGE plpgsql AS $$
 BEGIN
-    -- Yönetici yetkisi kontrolü + FOR UPDATE OF ab, a, b satır kilidi
+    -- Yönetici yetkisi kontrolü + FOR UPDATE OF ab, a, b satır kilidi (özetlendi)
     IF p_onayla THEN
         IF v_aktif_abone >= v_maks_kapasite THEN
             RAISE EXCEPTION '% bölgesi dağıtım kapasitesi dolu (% / %).', v_bolge_adi, v_aktif_abone, v_maks_kapasite;
@@ -424,25 +446,25 @@ END; $$;"""
         doc,
         "PostgreSQL 17: ",
         "Oracle DB ve PostgreSQL seçenekleri arasından açık kaynaklı olması, plpgsql saklı yordam ve tetikleyici desteği, "
-        "kısmi benzersiz indeksler ve yüksek eşzamanlılık kilitleme özellikleri nedeniyle tercih edildi [2]."
+        "kısmi benzersiz indeksler ve yüksek eşzamanlılık kilitleme özellikleri nedeniyle tercih edildi [1]."
     )
     add_bullet(
         doc,
         "C# ve .NET 9 ASP.NET Core MVC: ",
         "Zorunlu tutulan C#/Java dilleri arasından .NET 9 ekosistemi seçildi; MVC mimarisi hem Windows hem Linux/macOS "
-        "ortamlarında ek kurulum gerektirmeden tarayıcı üzerinden erişilebilir rol panelleri sağladı [3]."
+        "ortamlarında ek kurulum gerektirmeden tarayıcı üzerinden erişilebilir rol panelleri sağladı [2]."
     )
     add_bullet(
         doc,
         "Npgsql 9.0.3 & Parametreli SQL: ",
         "ORM soyutlaması yerine doğrudan Npgsql kullanılarak tüm JOIN sorguları, görünümler ve CALL saklı yordam çağrıları "
-        "parametreli biçimde çalıştırıldı ve SQL enjeksiyonu riski sıfırlandı [4]."
+        "parametreli biçimde çalıştırıldı ve SQL enjeksiyonu riski sıfırlandı [3, 4]."
     )
     add_bullet(
         doc,
         "BCrypt.Net-Next 4.2.0 & Çerez Kimlik Doğrulama: ",
         "Kullanıcı parolaları düz metin yerine workFactor=12 BCrypt özetiyle saklandı ve HttpOnly oturum çerezleriyle "
-        "YONETICI/ABONE yetki ayrımı zorunlu kılındı [5]."
+        "YONETICI/ABONE yetki ayrımı zorunlu kılındı [4, 5]."
     )
 
     # --- 3. VERİ TABANI TASARIM AŞAMALARI ---
@@ -483,11 +505,10 @@ END; $$;"""
     add_figure(
         doc,
         DIAGRAMS_DIR / "kavramsal_er_diyagrami.png",
-        "Şekil: Kavramsal ER Diyagramı — Varlıklar, İlişkiler ve Kardinaliteler",
+        "Şekil 6: Kavramsal ER Diyagramı — Varlıklar, İlişkiler ve Kardinaliteler",
         width_cm=16.5
     )
 
-    add_heading(doc, "Veri Sözlüğü (Tüm 8 Tablo / 52 Sütun)", level=3)
     add_styled_table(
         doc,
         ["Tablo", "Alan Adı", "Veri Tipi", "Kısıtlar", "Açıklama"],
@@ -545,7 +566,8 @@ END; $$;"""
             ["abonelik_loglari", "yeni_durum", "VARCHAR(20)", "NULL", "İşlem sonrası abonelik durumu"],
             ["abonelik_loglari", "log_zamani", "TIMESTAMP", "NOT NULL, DEFAULT NOW", "Log kaydının oluşma zamanı"],
         ],
-        col_widths_cm=[2.6, 3.3, 2.5, 4.4, 3.8]
+        col_widths_cm=[2.6, 3.3, 2.5, 4.4, 3.8],
+        caption="Tablo 1: Veri Sözlüğü (Tüm 8 Tablo / 52 Sütun)"
     )
 
     # 3.2 Mantıksal Tasarım
@@ -565,10 +587,10 @@ END; $$;"""
             ["dagitim_kayitlari", "Zayıf Varlık", "Yalnızca aktif bir aboneliğe bağlı olarak üretilir (ON DELETE CASCADE)"],
             ["abonelik_loglari", "Denetim / Zayıf Varlık", "Abonelik yaşam döngüsünü izler; DELETE loglarını korumak için sert FK içermez"],
         ],
-        col_widths_cm=[4.2, 3.6, 8.8]
+        col_widths_cm=[4.2, 3.6, 8.8],
+        caption="Tablo 2: Mantıksal Varlık Tipleri ve Bağımlılık Gerekçeleri"
     )
 
-    add_heading(doc, "Normalleştirme Adımları (UNF -> 1NF -> 2NF -> 3NF)", level=3)
     add_styled_table(
         doc,
         ["Aşama", "Giderilen Sorun", "İlişki Şeması Dönüşümü"],
@@ -576,25 +598,26 @@ END; $$;"""
             [
                 "UNF",
                 "Tekrarlayan adres, paket ve teslimat grupları",
-                "AbonelikSiparis(kullanici_id, ad, soyad, eposta, rol_adi, rol_aciklama, {adres_basligi, acik_adres, sehir, bolge_adi, maks_kapasite}, {paket_adi, yayin_turu, periyot, ucret, {dagitim_tarihi, teslim_durumu}})"
+                "AbonelikSiparis(kullanici_id, ad, soyad, eposta, sifre_hash, telefon, aktif_mi, kayit_tarihi, rol_id, rol_adi, rol_aciklama, {adres_id, adres_basligi, acik_adres, posta_kodu, varsayilan_mi, bolge_id, sehir, bolge_adi, maks_kapasite}, {abonelik_id, onaylayan_id, durum, talep_tarihi, baslangic_tarihi, bitis_tarihi, red_nedeni, paket_id, paket_adi, yayin_turu, dagitim_periyodu, abonelik_suresi_gun, ucret, aciklama, paket_aktif_mi, {dagitim_id, dagitim_tarihi, teslim_durumu, notlar}})"
             ],
             [
                 "1NF",
                 "Tekrarlayan gruplar düzleştirildi; her hücre atomik",
-                "SiparisSatir(abonelik_id, kullanici_id, ad, soyad, eposta, rol_id, rol_adi, rol_aciklama, adres_id, adres_basligi, acik_adres, bolge_id, sehir, bolge_adi, maks_kapasite, paket_id, paket_adi, yayin_turu, periyot, ucret, dagitim_id, dagitim_tarihi, teslim_durumu)"
+                "SiparisSatir(abonelik_id, kullanici_id, ad, soyad, eposta, sifre_hash, telefon, aktif_mi, kayit_tarihi, rol_id, rol_adi, rol_aciklama, adres_id, adres_basligi, acik_adres, posta_kodu, varsayilan_mi, bolge_id, sehir, bolge_adi, maks_kapasite, paket_id, paket_adi, yayin_turu, dagitim_periyodu, abonelik_suresi_gun, ucret, aciklama, paket_aktif_mi, onaylayan_id, durum, talep_tarihi, baslangic_tarihi, bitis_tarihi, red_nedeni, dagitim_id, dagitim_tarihi, teslim_durumu, notlar)"
             ],
             [
                 "2NF",
-                "Bileşik anahtara kısmi bağımlılıklar ayrıldı",
-                "Kullanici(kullanici_id, rol_id, rol_adi, rol_aciklama, ad, soyad, eposta, sifre_hash, telefon, aktif_mi, kayit_tarihi); Paket(paket_id, paket_adi, yayin_turu, dagitim_periyodu, abonelik_suresi_gun, ucret, aciklama, aktif_mi); Abonelik(abonelik_id, adres_id, paket_id, onaylayan_id, durum, talep_tarihi, baslangic_tarihi, bitis_tarihi, red_nedeni); Dagitim(dagitim_id, abonelik_id, dagitim_tarihi, teslim_durumu, notlar)"
+                "Bileşik anahtara kısmi bağımlılıklar ayrıldı (AdresBolge dahil)",
+                "Kullanici(kullanici_id, rol_id, rol_adi, rol_aciklama, ad, soyad, eposta, sifre_hash, telefon, aktif_mi, kayit_tarihi); AdresBolge(adres_id, kullanici_id, adres_basligi, acik_adres, posta_kodu, varsayilan_mi, bolge_id, sehir, bolge_adi, maks_kapasite); Paket(paket_id, paket_adi, yayin_turu, dagitim_periyodu, abonelik_suresi_gun, ucret, aciklama, aktif_mi); Abonelik(abonelik_id, adres_id, paket_id, onaylayan_id, durum, talep_tarihi, baslangic_tarihi, bitis_tarihi, red_nedeni); Dagitim(dagitim_id, abonelik_id, dagitim_tarihi, teslim_durumu, notlar)"
             ],
             [
                 "3NF",
-                "Geçişli (transitif) bağımlılıklar ayrıldı",
-                "roller(rol_id, ...); kullanicilar(kullanici_id, rol_id, ...); bolgeler(bolge_id, bolge_adi, sehir, maks_kapasite, /aktif_abone_sayisi); adresler(adres_id, kullanici_id, bolge_id, ...); yayin_paketleri(paket_id, ...); abonelikler(abonelik_id, adres_id, paket_id, onaylayan_id, ...); dagitim_kayitlari(dagitim_id, abonelik_id, ...); abonelik_loglari(log_id, abonelik_id, ...)"
+                "Geçişli (transitif) bağımlılıklar ayrıldı: Kullanici -> roller + kullanicilar; AdresBolge -> bolgeler + adresler",
+                "roller(rol_id, rol_adi, aciklama); kullanicilar(kullanici_id, rol_id, ...); bolgeler(bolge_id, bolge_adi, sehir, maks_kapasite, /aktif_abone_sayisi); adresler(adres_id, kullanici_id, bolge_id, ...); yayin_paketleri(paket_id, ...); abonelikler(abonelik_id, adres_id, paket_id, onaylayan_id, ...); dagitim_kayitlari(dagitim_id, abonelik_id, ...)"
             ],
         ],
-        col_widths_cm=[1.4, 3.8, 11.4]
+        col_widths_cm=[1.4, 3.8, 11.4],
+        caption="Tablo 3: Normalleştirme Adımları (UNF -> 1NF -> 2NF -> 3NF)"
     )
     add_body(
         doc,
@@ -608,7 +631,10 @@ END; $$;"""
         doc,
         "Not: abonelikler tablosunda bolge_id ayrıca tutulmayıp adres_id -> adresler.bolge_id üzerinden elde edildiği için "
         "geçişli bağımlılık yoktur. bolgeler.aktif_abone_sayisi alanı ise eşzamanlı kapasite kilidini ve O(1) doluluk "
-        "kontrolünü sağlamak amacıyla trigger ile senkronize tutulan kontrollü türetilmiş nitelik olarak tasarlandı."
+        "kontrolünü sağlamak amacıyla trigger ile senkronize tutulan kontrollü türetilmiş niteliktir. abonelik_loglari(log_id, "
+        "abonelik_id, islem_tipi, eski_durum, yeni_durum, log_zamani) tablosu ise UNF iş verisinin normalleştirilmesinden "
+        "türetilmeyip mantıksal/fiziksel tasarım katmanında tetikleyici tabanlı denetim izi (audit log) tutmak amacıyla eklenen "
+        "operasyonel bir tablodur; DELETE kayıtlarının korunması için abonelik_id üzerinde sert FK tanımlanmamıştır."
     )
 
     # 3.3 Fiziksel Tasarım
@@ -660,7 +686,8 @@ END; $$;"""
             ["dagitim_kayitlari", "5", "PK, FK(CASCADE), teslim_durumu CHECK, trg_dagitim_abonelik_kontrol", "12"],
             ["abonelik_loglari", "6", "PK, FK'sız (DELETE izi korunur), islem_tipi CHECK, REVOKE ALL", "26"],
         ],
-        col_widths_cm=[3.4, 1.5, 9.7, 2.0]
+        col_widths_cm=[3.4, 1.5, 9.7, 2.0],
+        caption="Tablo 4: Fiziksel Şema Tablo, Kısıt ve Başlangıç Verisi Özeti"
     )
     add_code_block(
         doc,
@@ -692,7 +719,7 @@ CREATE UNIQUE INDEX uq_abonelikler_aktif_bekleyen ON abonelikler (adres_id, pake
     add_figure(
         doc,
         DIAGRAMS_DIR / "guncel_uml_veritabani_diyagrami.png",
-        "Şekil: Güncel Veritabanı Şeması ve UML Sınıf / İlişki Diyagramı",
+        "Şekil 7: Güncel Veritabanı Şeması ve UML Sınıf / İlişki Diyagramı",
         width_cm=16.5
     )
 
@@ -715,13 +742,31 @@ CREATE UNIQUE INDEX uq_abonelikler_aktif_bekleyen ON abonelikler (adres_id, pake
             ["Mükerrer Talep & Tekil Adres", "Uygulama içi uyarıya bağlıdır", "Kısmi UNIQUE indeksler (WHERE durum IN ('BEKLEMEDE','AKTIF')) ile DB koruması"],
             ["Parola & Yetki Güvenliği", "Düz metin şifre veya yalnızca UI gizleme", "BCrypt (workFactor=12), Cookie RBAC ve DB yordamlarında IDOR sahiplik kontrolü"],
         ],
-        col_widths_cm=[3.6, 5.4, 7.6]
+        col_widths_cm=[3.6, 5.4, 7.6],
+        caption="Tablo 5: Mevcut Projeler ile Özgün Yaklaşımın Karşılaştırılması"
     )
     add_body(
         doc,
-        "Sistemin geliştirilebilecek yönü olarak ileriki aşamalarda kurye rolü eklenerek saha teslimat onayı ve otomatik "
-        "e-posta bildirimi entegre edilebilir. Proje sürecinde PostgreSQL satır kilitleme mekanizmaları, çoklu tetikleyici "
-        "senkronizasyonu ve parametreli Npgsql mimarisi konusunda kapsamlı mühendislik deneyimi kazanıldı."
+        "Sistem tekil bir PostgreSQL örneği üzerinde çalışacak biçimde tasarlanmış "
+        "olup dağıtık mesaj kuyruğu veya çoklu şube replikasyonu içermez. Ödeme/fatura entegrasyonu, kurye için mobil saha "
+        "uygulaması ve canlı konum takibi kapsam dışı bırakılmıştır; ayrıca süresi dolan aboneliklerin kapatılması şimdilik "
+        "otomatik zamanlanmış görev yerine yönetici panelindeki düğme ile tetiklenmektedir.",
+        bold_prefix="Projenin Eksi Yönleri ve Sınırlılıkları: "
+    )
+    add_body(
+        doc,
+        "Sistem yalnızca tek bir dağıtım bölgesinde veya kurye takibi gerektirmeyen "
+        "küçük ölçekli bir işletmede kullanılacaksa dagitim_kayitlari tablosu ve teslimat durumu akışı kapsam dışına çıkarılabilir. "
+        "Benzer biçimde her abonenin tek adresle çalıştığı senaryolarda varsayilan_mi bayrağı ile kısmi UNIQUE varsayılan adres "
+        "indeksi kaldırılarak adres yönetimi sadeleştirilebilir.",
+        bold_prefix="Sadeleştirme ve Çıkarılabilecek Kısımlar: "
+    )
+    add_body(
+        doc,
+        "İleriki aşamalarda kurye rolü, otomatik e-posta bildirimi ve zamanlanmış "
+        "arka plan göreviyle süre sonu kapatma eklenebilir. Proje sürecinde PostgreSQL satır kilitleme mekanizmaları, çoklu "
+        "tetikleyici senkronizasyonu ve parametreli Npgsql mimarisi konusunda kapsamlı mühendislik deneyimi kazanıldı.",
+        bold_prefix="Geliştirilebilecek Yönler ve Kazanımlar: "
     )
 
     # --- 6. KAYNAKÇA ---

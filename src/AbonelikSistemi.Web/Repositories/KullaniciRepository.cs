@@ -159,7 +159,7 @@ public sealed class KullaniciRepository(DbConnectionFactory db)
         return MapKullanici(reader);
     }
 
-    public async Task UpdateAsync(int kullaniciId, int rolId, string ad, string soyad, string eposta, string? telefon, bool aktifMi, string? newPassword = null, CancellationToken ct = default)
+    public async Task<bool> UpdateAsync(int kullaniciId, int rolId, string ad, string soyad, string eposta, string? telefon, bool aktifMi, string? newPassword = null, CancellationToken ct = default)
     {
         const string sql = """
             UPDATE kullanicilar
@@ -188,16 +188,16 @@ public sealed class KullaniciRepository(DbConnectionFactory db)
         cmd.Parameters.AddWithValue("aktifMi", aktifMi);
         cmd.AddNullableVarchar("yeniHash", yeniHash);
 
-        await cmd.ExecuteNonQueryAsync(ct);
+        return await cmd.ExecuteNonQueryAsync(ct) > 0;
     }
 
-    public async Task DeleteAsync(int kullaniciId, CancellationToken ct = default)
+    public async Task<bool> DeleteAsync(int kullaniciId, CancellationToken ct = default)
     {
         const string sql = "DELETE FROM kullanicilar WHERE kullanici_id = @id;";
         await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("id", kullaniciId);
-        await cmd.ExecuteNonQueryAsync(ct);
+        return await cmd.ExecuteNonQueryAsync(ct) > 0;
     }
 
     private static Kullanici MapKullanici(NpgsqlDataReader r) => new()

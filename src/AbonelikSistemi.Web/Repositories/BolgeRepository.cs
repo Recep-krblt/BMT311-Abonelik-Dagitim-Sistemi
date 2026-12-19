@@ -62,7 +62,7 @@ public sealed class BolgeRepository(DbConnectionFactory db)
         return Convert.ToInt32(id);
     }
 
-    public async Task UpdateAsync(int bolgeId, string bolgeAdi, string sehir, int maksKapasite, CancellationToken ct = default)
+    public async Task<bool> UpdateAsync(int bolgeId, string bolgeAdi, string sehir, int maksKapasite, CancellationToken ct = default)
     {
         const string sql = """
             UPDATE bolgeler
@@ -79,16 +79,16 @@ public sealed class BolgeRepository(DbConnectionFactory db)
         cmd.Parameters.AddWithValue("sehir", sehir.Trim());
         cmd.Parameters.AddWithValue("maksKapasite", maksKapasite);
 
-        await cmd.ExecuteNonQueryAsync(ct);
+        return await cmd.ExecuteNonQueryAsync(ct) > 0;
     }
 
-    public async Task DeleteAsync(int bolgeId, CancellationToken ct = default)
+    public async Task<bool> DeleteAsync(int bolgeId, CancellationToken ct = default)
     {
         const string sql = "DELETE FROM bolgeler WHERE bolge_id = @id;";
         await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("id", bolgeId);
-        await cmd.ExecuteNonQueryAsync(ct);
+        return await cmd.ExecuteNonQueryAsync(ct) > 0;
     }
 
     private static Bolge MapBolge(NpgsqlDataReader r) => new()

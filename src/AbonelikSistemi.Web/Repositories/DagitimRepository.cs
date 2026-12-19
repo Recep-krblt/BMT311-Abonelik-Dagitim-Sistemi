@@ -84,7 +84,7 @@ public sealed class DagitimRepository(DbConnectionFactory db)
         return Convert.ToInt32(id);
     }
 
-    public async Task UpdateStatusAsync(int dagitimId, string teslimDurumu, string? notlar, CancellationToken ct = default, DateOnly? dagitimTarihi = null)
+    public async Task<bool> UpdateStatusAsync(int dagitimId, string teslimDurumu, string? notlar, CancellationToken ct = default, DateOnly? dagitimTarihi = null)
     {
         const string sql = """
             UPDATE dagitim_kayitlari
@@ -101,15 +101,15 @@ public sealed class DagitimRepository(DbConnectionFactory db)
         pTarih.Value = dagitimTarihi.HasValue ? dagitimTarihi.Value : DBNull.Value;
         cmd.Parameters.AddWithValue("durum", teslimDurumu.Trim());
         cmd.AddNullableVarchar("notlar", notlar);
-        await cmd.ExecuteNonQueryAsync(ct);
+        return await cmd.ExecuteNonQueryAsync(ct) > 0;
     }
 
-    public async Task DeleteAsync(int dagitimId, CancellationToken ct = default)
+    public async Task<bool> DeleteAsync(int dagitimId, CancellationToken ct = default)
     {
         const string sql = "DELETE FROM dagitim_kayitlari WHERE dagitim_id = @id;";
         await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("id", dagitimId);
-        await cmd.ExecuteNonQueryAsync(ct);
+        return await cmd.ExecuteNonQueryAsync(ct) > 0;
     }
 }

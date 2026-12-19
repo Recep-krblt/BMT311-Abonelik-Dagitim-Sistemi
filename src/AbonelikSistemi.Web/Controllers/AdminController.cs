@@ -122,7 +122,11 @@ public sealed class AdminController(
         }
 
         return RunDbMutationAsync(
-            () => bolgeRepo.UpdateAsync(bolgeId, bolgeAdi, sehir, maksKapasite, HttpContext.RequestAborted),
+            async () =>
+            {
+                var updated = await bolgeRepo.UpdateAsync(bolgeId, bolgeAdi, sehir, maksKapasite, HttpContext.RequestAborted);
+                if (!updated) throw new ArgumentException("Güncellenecek bölge bulunamadı.");
+            },
             "Bölge bilgileri güncellendi.",
             nameof(Bolgeler));
     }
@@ -137,7 +141,11 @@ public sealed class AdminController(
         }
 
         return RunDbMutationAsync(
-            () => bolgeRepo.DeleteAsync(bolgeId, HttpContext.RequestAborted),
+            async () =>
+            {
+                var deleted = await bolgeRepo.DeleteAsync(bolgeId, HttpContext.RequestAborted);
+                if (!deleted) throw new ArgumentException("Silinecek bölge bulunamadı.");
+            },
             "Bölge silindi.",
             nameof(Bolgeler));
     }
@@ -192,7 +200,11 @@ public sealed class AdminController(
         }
 
         return RunDbMutationAsync(
-            () => paketRepo.UpdateAsync(paketId, paketAdi, yayinTuru, dagitimPeriyodu, abonelikSuresiGun, ucret, aciklama, aktifMi, HttpContext.RequestAborted),
+            async () =>
+            {
+                var updated = await paketRepo.UpdateAsync(paketId, paketAdi, yayinTuru, dagitimPeriyodu, abonelikSuresiGun, ucret, aciklama, aktifMi, HttpContext.RequestAborted);
+                if (!updated) throw new ArgumentException("Güncellenecek paket bulunamadı.");
+            },
             "Paket bilgileri güncellendi.",
             nameof(Paketler));
     }
@@ -207,7 +219,11 @@ public sealed class AdminController(
         }
 
         return RunDbMutationAsync(
-            () => paketRepo.DeleteAsync(paketId, HttpContext.RequestAborted),
+            async () =>
+            {
+                var deleted = await paketRepo.DeleteAsync(paketId, HttpContext.RequestAborted);
+                if (!deleted) throw new ArgumentException("Silinecek paket bulunamadı.");
+            },
             "Paket silindi.",
             nameof(Paketler));
     }
@@ -289,7 +305,11 @@ public sealed class AdminController(
         }
 
         return await RunDbMutationAsync(
-            () => kullaniciRepo.UpdateAsync(kullaniciId, rolId, ad, soyad, eposta, telefon, aktifMi, yeniSifre, ct),
+            async () =>
+            {
+                var updated = await kullaniciRepo.UpdateAsync(kullaniciId, rolId, ad, soyad, eposta, telefon, aktifMi, yeniSifre, ct);
+                if (!updated) throw new ArgumentException("Güncellenecek kullanıcı bulunamadı.");
+            },
             "Kullanıcı bilgileri güncellendi.",
             nameof(Kullanicilar));
     }
@@ -309,7 +329,11 @@ public sealed class AdminController(
         }
 
         return RunDbMutationAsync(
-            () => kullaniciRepo.DeleteAsync(kullaniciId, HttpContext.RequestAborted),
+            async () =>
+            {
+                var deleted = await kullaniciRepo.DeleteAsync(kullaniciId, HttpContext.RequestAborted);
+                if (!deleted) throw new ArgumentException("Silinecek kullanıcı bulunamadı.");
+            },
             "Kullanıcı silindi.",
             nameof(Kullanicilar));
     }
@@ -426,7 +450,11 @@ public sealed class AdminController(
         }
 
         return RunDbMutationAsync(
-            () => abonelikRepo.DeleteAsync(abonelikId, HttpContext.RequestAborted),
+            async () =>
+            {
+                var deleted = await abonelikRepo.DeleteAsync(abonelikId, HttpContext.RequestAborted);
+                if (!deleted) throw new ArgumentException("Silinecek abonelik bulunamadı.");
+            },
             $"#{abonelikId} numaralı abonelik kaydı silindi.",
             nameof(Abonelikler));
     }
@@ -477,7 +505,11 @@ public sealed class AdminController(
         }
 
         return RunDbMutationAsync(
-            () => dagitimRepo.UpdateStatusAsync(dagitimId, teslimDurumu, notlar, HttpContext.RequestAborted, dagitimTarihi),
+            async () =>
+            {
+                var updated = await dagitimRepo.UpdateStatusAsync(dagitimId, teslimDurumu, notlar, HttpContext.RequestAborted, dagitimTarihi);
+                if (!updated) throw new ArgumentException("Güncellenecek dağıtım kaydı bulunamadı.");
+            },
             "Dağıtım kaydı güncellendi.",
             nameof(Dagitimlar));
     }
@@ -492,7 +524,11 @@ public sealed class AdminController(
         }
 
         return RunDbMutationAsync(
-            () => dagitimRepo.DeleteAsync(dagitimId, HttpContext.RequestAborted),
+            async () =>
+            {
+                var deleted = await dagitimRepo.DeleteAsync(dagitimId, HttpContext.RequestAborted);
+                if (!deleted) throw new ArgumentException("Silinecek dağıtım kaydı bulunamadı.");
+            },
             "Dağıtım kaydı silindi.",
             nameof(Dagitimlar));
     }

@@ -90,13 +90,13 @@ public sealed class AbonelikRepository(DbConnectionFactory db)
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
-    public async Task DeleteAsync(int abonelikId, CancellationToken ct = default)
+    public async Task<bool> DeleteAsync(int abonelikId, CancellationToken ct = default)
     {
         const string sql = "DELETE FROM abonelikler WHERE abonelik_id = @id;";
         await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("id", abonelikId);
-        await cmd.ExecuteNonQueryAsync(ct);
+        return await cmd.ExecuteNonQueryAsync(ct) > 0;
     }
 
     private static AbonelikDetay MapDetay(NpgsqlDataReader r) => new()

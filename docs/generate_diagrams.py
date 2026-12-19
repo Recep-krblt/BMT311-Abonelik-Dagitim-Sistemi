@@ -401,7 +401,7 @@ def generate_uml_diagram():
         ("CK", "islem_tipi", "INSERT | UPDATE | DELETE"),
         ("", "eski_durum, yeni_durum", "VARCHAR(20)"),
         ("", "log_zamani", "TIMESTAMP"),
-    ], methods=["+ REVOKE INSERT, UPDATE, DELETE FROM PUBLIC"])
+    ], methods=["+ REVOKE ALL FROM PUBLIC"])
 
     # Views summary card
     d.rounded_rectangle([1760, 1180, 2280, 1420], radius=8, fill="#F8FAFC", outline="#CBD5E1", width=2)
